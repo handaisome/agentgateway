@@ -20,6 +20,7 @@ import {
 	useRawGatewayConfig,
 	useRuntimeInfo
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { trafficGatewayMap } from '@/traffic';
 
 type SurfaceKind = 'llm' | 'mcp' | 'traffic';
@@ -28,32 +29,44 @@ const surfaceConfig: Record<
 	SurfaceKind,
 	{
 		title: string;
+		titleKey: string;
 		description: string;
+		descriptionKey: string;
 		enabled: (config: RuntimeInfo['config']) => boolean;
 		destination: string;
 		destinationLabel: string;
+		destinationLabelKey: string;
 	}
 > = {
 	llm: {
 		title: 'Enable LLM',
+		titleKey: 'getStarted.llm.title',
 		description: 'Add LLM settings to the configuration, then set up models.',
+		descriptionKey: 'getStarted.llm.description',
 		enabled: config => Boolean(config?.llm),
 		destination: '/llm/models',
-		destinationLabel: 'Continue to models'
+		destinationLabel: 'Continue to models',
+		destinationLabelKey: 'getStarted.continueToModels'
 	},
 	mcp: {
 		title: 'Enable MCP',
+		titleKey: 'getStarted.mcp.title',
 		description: 'Add MCP settings to the configuration, then connect servers.',
+		descriptionKey: 'getStarted.mcp.description',
 		enabled: config => Boolean(config?.mcp),
 		destination: '/mcp/servers',
-		destinationLabel: 'Continue to servers'
+		destinationLabel: 'Continue to servers',
+		destinationLabelKey: 'getStarted.continueToServers'
 	},
 	traffic: {
 		title: 'Enable Traffic',
+		titleKey: 'getStarted.traffic.title',
 		description: 'Add traffic settings to the configuration, then set up gateways and routes.',
+		descriptionKey: 'getStarted.traffic.description',
 		enabled: config => Boolean(config?.traffic),
 		destination: '/traffic/gateways',
-		destinationLabel: 'Continue to gateways'
+		destinationLabel: 'Continue to gateways',
+		destinationLabelKey: 'getStarted.continueToGateways'
 	}
 };
 
@@ -77,6 +90,7 @@ function GetStartedPage(props: { surface: SurfaceKind }) {
 	const gatewayQuery = useConfigResourcesByKind('traffic.gateway', { enabled: chooseGateway });
 	const enableSurface = useEnableSurface();
 	const navigate = useNavigate();
+	const { t } = useI18n();
 	const surface = surfaceConfig[props.surface];
 	const loading = runtime.isLoading || rawConfig.isLoading || gatewayQuery.isLoading;
 	const configError =
@@ -112,23 +126,39 @@ function GetStartedPage(props: { surface: SurfaceKind }) {
 	if (!loading && !configError && enabled) {
 		return (
 			<div className="page-stack">
-				<StatusBanner state="loading" title={`Opening ${surface.destinationLabel.toLowerCase()}`} />
+				<StatusBanner
+					state="loading"
+					title={t('getStarted.opening', 'Opening {destination}', {
+						destination: t(surface.destinationLabelKey, surface.destinationLabel).toLowerCase()
+					})}
+				/>
 			</div>
 		);
 	}
 
 	return (
 		<div className="page-stack">
-			<PageHeader title={surface.title} description={surface.description} />
+			<PageHeader
+				title={t(surface.titleKey, surface.title)}
+				description={t(surface.descriptionKey, surface.description)}
+			/>
 
-			{loading ? <StatusBanner state="loading" title="Loading gateway configuration" /> : null}
+			{loading ? (
+				<StatusBanner
+					state="loading"
+					title={t('getStarted.loadingConfig', 'Loading gateway configuration')}
+				/>
+			) : null}
 			{configError ? (
-				<StatusBanner state="bad" title="Configuration API unavailable">
+				<StatusBanner
+					state="bad"
+					title={t('getStarted.configApiUnavailable', 'Configuration API unavailable')}
+				>
 					{configError.message}
 				</StatusBanner>
 			) : null}
 			{enableSurface.isError ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('getStarted.saveFailed', 'Save failed')}>
 					{enableSurface.error?.message}
 				</StatusBanner>
 			) : null}
@@ -136,19 +166,23 @@ function GetStartedPage(props: { surface: SurfaceKind }) {
 			<Panel className="surface-enable-panel">
 				{!enabled && chooseGateway ? (
 					<details className="schema-details">
-						<summary>Advanced</summary>
-						<FieldGroup label="Gateway">
+						<summary>{t('getStarted.advanced', 'Advanced')}</summary>
+						<FieldGroup label={t('getStarted.gateway', 'Gateway')}>
 							<Dropdown
-								ariaLabel="Gateway"
+								ariaLabel={t('getStarted.gateway', 'Gateway')}
 								value={gateway}
 								onChange={setGateway}
 								options={[
 									{
 										value: '',
-										label: `Automatic (${Array.isArray(defaultGateways) ? defaultGateways.join(', ') : defaultGateways})`,
+										label: t('getStarted.automatic', 'Automatic ({gateways})', {
+											gateways: Array.isArray(defaultGateways)
+												? defaultGateways.join(', ')
+												: defaultGateways
+										}),
 										description: options.length
-											? 'Use the configured gateway.'
-											: 'Create a default gateway.'
+											? t('getStarted.useConfiguredGateway', 'Use the configured gateway.')
+											: t('getStarted.createDefaultGateway', 'Create a default gateway.')
 									},
 									...options
 								]}
@@ -160,7 +194,7 @@ function GetStartedPage(props: { surface: SurfaceKind }) {
 				<div className="button-row">
 					{enabled ? (
 						<ButtonLink color="primary" variant="solid" to={surface.destination}>
-							{surface.destinationLabel}
+							{t(surface.destinationLabelKey, surface.destinationLabel)}
 						</ButtonLink>
 					) : (
 						<Button
@@ -168,10 +202,10 @@ function GetStartedPage(props: { surface: SurfaceKind }) {
 							disabled={loading || Boolean(configError) || enableSurface.isPending}
 							onClick={() => void enable()}
 						>
-							Enable
+							{t('getStarted.enable', 'Enable')}
 						</Button>
 					)}
-					<ButtonLink to="/">Back to home</ButtonLink>
+					<ButtonLink to="/">{t('getStarted.backToHome', 'Back to home')}</ButtonLink>
 				</div>
 			</Panel>
 		</div>

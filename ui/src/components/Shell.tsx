@@ -38,11 +38,14 @@ import logoDark from '@/assets/agw-dark.svg';
 import logoLight from '@/assets/agw-light.svg';
 import { StatusBanner, Tooltip, useDismissiblePopover } from '@/components/Primitives';
 import { useConfigDumpMode, useRuntimeInfo } from '@/hooks';
+import { useI18n } from '@/i18n';
+import { LanguageSwitcher } from '@/i18n/LanguageSwitcher';
 import { useTheme } from '@/theme';
 
 type NavItemConfig = {
 	to: string;
 	label: string;
+	labelKey: string;
 	icon: React.ComponentType<{ size?: number }>;
 	placeholder?: boolean;
 	groupStart?: boolean;
@@ -52,16 +55,19 @@ type NavItemConfig = {
 const projectLinks = [
 	{
 		label: 'GitHub',
+		labelKey: 'shell.links.github',
 		href: 'https://github.com/agentgateway/agentgateway',
 		icon: GitFork
 	},
 	{
 		label: 'Documentation',
+		labelKey: 'shell.links.documentation',
 		href: 'https://agentgateway.dev/docs/standalone/latest/',
 		icon: Globe
 	},
 	{
 		label: 'Feedback',
+		labelKey: 'shell.links.feedback',
 		href: 'https://github.com/agentgateway/agentgateway/issues/new?title=UI%20feedback%3A%20&body=Thanks%20for%20trying%20the%20agentgateway%20UI.%0A%0AWhat%20happened%3F%0A%0AWhat%20did%20you%20expect%20instead%3F%0A%0AAny%20screenshots%2C%20logs%2C%20or%20config%20that%20would%20help%3F',
 		icon: MessageSquarePlus
 	}
@@ -72,6 +78,7 @@ export function Shell() {
 	const navigate = useNavigate();
 	const runtime = useRuntimeInfo();
 	const mode = useConfigDumpMode();
+	const { t } = useI18n();
 	const dumpMode = mode.data?.mode === 'dump';
 	const sections = runtime.data?.config;
 	const { theme, toggleTheme } = useTheme();
@@ -92,14 +99,14 @@ export function Shell() {
 	const selectedKeys = matchedNav && !matchedNav.placeholder ? [matchedNav.to] : [];
 	const menuItems: MenuProps['items'] = navGroups.map(group => ({
 		type: 'group',
-		key: group.title,
-		label: group.title,
+		key: group.titleKey,
+		label: t(group.titleKey, group.title),
 		children: group.items.map(item => {
 			const Icon = item.icon;
 			return {
 				key: item.to,
 				icon: <Icon size={17} />,
-				label: <Link to={item.to}>{item.label}</Link>,
+				label: <Link to={item.to}>{t(item.labelKey, item.label)}</Link>,
 				className: item.groupStart ? 'nav-group-start' : undefined
 			};
 		})
@@ -131,14 +138,15 @@ export function Shell() {
 				<div className="sidebar-links">
 					{projectLinks.map(link => {
 						const Icon = link.icon;
+						const linkLabel = t(link.labelKey, link.label);
 						return (
-							<Tooltip content={link.label} key={link.href} side="top">
+							<Tooltip content={linkLabel} key={link.href} side="top">
 								<Button
 									type="text"
 									href={link.href}
 									target="_blank"
 									rel="noreferrer"
-									aria-label={link.label}
+									aria-label={linkLabel}
 									icon={<Icon size={17} />}
 								/>
 							</Tooltip>
@@ -158,7 +166,7 @@ export function Shell() {
 							>
 								<Button className="mobile-nav-trigger" icon={<MenuIcon size={17} />}>
 									<CurrentIcon size={16} />
-									<span>{currentNav.label}</span>
+									<span>{t(currentNav.labelKey, currentNav.label)}</span>
 								</Button>
 							</Dropdown>
 						</div>
@@ -167,15 +175,19 @@ export function Shell() {
 								className="breadcrumb"
 								aria-label="Breadcrumb"
 								separator={<ChevronRight size={14} />}
-								items={[{ title: currentGroup.title }, { title: matchedNav.label }]}
+								items={[
+									{ title: t(currentGroup.titleKey, currentGroup.title) },
+									{ title: t(matchedNav.labelKey, matchedNav.label) }
+								]}
 							/>
 						)}
 					</div>
 					<div className="topbar-controls">
 						{runtime.data?.user && <UserMenu user={runtime.data.user} />}
-						<Tooltip content="Toggle theme">
+						<LanguageSwitcher />
+						<Tooltip content={t('shell.theme.toggle', 'Toggle theme')}>
 							<Button
-								aria-label="Toggle theme"
+								aria-label={t('shell.theme.toggle', 'Toggle theme')}
 								onClick={toggleTheme}
 								icon={theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
 							/>
@@ -184,14 +196,22 @@ export function Shell() {
 				</Layout.Header>
 				<Layout.Content className="content">
 					{runtime.data?.configReload && !runtime.data.configReload.synchronized && (
-						<StatusBanner state="warn" title="Configuration reload failed">
-							The last configuration reload was rejected, so the gateway is still running the
-							previous configuration. Fix the configuration and save it to retry.
+						<StatusBanner
+							state="warn"
+							title={t('shell.banner.reloadFailed.title', 'Configuration reload failed')}
+						>
+							{t(
+								'shell.banner.reloadFailed.body',
+								'The last configuration reload was rejected, so the gateway is still running the previous configuration. Fix the configuration and save it to retry.'
+							)}
 						</StatusBanner>
 					)}
 					{runtime.data?.ui.configStoreMode === 'readOnly' && (
-						<StatusBanner state="info" title="Read-only mode">
-							The UI is configured as read-only. Editing is disabled.
+						<StatusBanner state="info" title={t('shell.banner.readOnly.title', 'Read-only mode')}>
+							{t(
+								'shell.banner.readOnly.body',
+								'The UI is configured as read-only. Editing is disabled.'
+							)}
 						</StatusBanner>
 					)}
 					<Outlet />
@@ -203,12 +223,13 @@ export function Shell() {
 
 function UserMenu({ user }: { user: RuntimeUser }) {
 	const [open, setOpen] = useState(false);
+	const { t } = useI18n();
 	const trigger = useRef<HTMLButtonElement>(null);
 	const ref = useDismissiblePopover<HTMLDivElement>(open, () => {
 		setOpen(false);
 		trigger.current?.focus();
 	});
-	const label = user.name || user.email || user.subject || 'Signed in';
+	const label = user.name || user.email || user.subject || t('shell.user.signedIn', 'Signed in');
 	const initials = user.name
 		? user.name
 				.split(/\s+/)
@@ -227,7 +248,7 @@ function UserMenu({ user }: { user: RuntimeUser }) {
 				ref={trigger}
 				type="text"
 				className="user-menu-trigger"
-				aria-label={`Account: ${label}`}
+				aria-label={t('shell.user.account', 'Account: {name}', { name: label })}
 				aria-expanded={open}
 				aria-controls="user-menu-panel"
 				onClick={() => setOpen(!open)}
@@ -239,16 +260,20 @@ function UserMenu({ user }: { user: RuntimeUser }) {
 				<ChevronDown size={14} aria-hidden="true" />
 			</Button>
 			{open && (
-				<section id="user-menu-panel" className="user-menu-panel" aria-label="Your account">
+				<section
+					id="user-menu-panel"
+					className="user-menu-panel"
+					aria-label={t('shell.user.yourAccount', 'Your account')}
+				>
 					<div className="user-menu-identity">
-						<span className="user-menu-caption">Signed in as</span>
+						<span className="user-menu-caption">{t('shell.user.signedInAs', 'Signed in as')}</span>
 						<strong>{label}</strong>
 						{user.email && user.email !== label && <span>{user.email}</span>}
 					</div>
 					{user.canLogout && (
 						<form action={`${apiBase}/api/auth/logout`} method="post">
 							<Button type="text" block htmlType="submit" icon={<LogOut size={16} />}>
-								Sign out
+								{t('shell.user.signOut', 'Sign out')}
 							</Button>
 						</form>
 					)}
@@ -264,51 +289,77 @@ function navigationGroups(options: {
 	hasMcp: boolean;
 	hasTraffic: boolean;
 	dumpMode: boolean;
-}): ReadonlyArray<{ title: string; items: readonly NavItemConfig[] }> {
-	const groups: Array<{ title: string; items: readonly NavItemConfig[] }> = [
+}): ReadonlyArray<{ title: string; titleKey: string; items: readonly NavItemConfig[] }> {
+	const groups: Array<{ title: string; titleKey: string; items: readonly NavItemConfig[] }> = [
 		{
 			title: 'Gateway',
-			items: [{ to: '/', label: 'Home', icon: Home }]
+			titleKey: 'nav.group.gateway',
+			items: [{ to: '/', label: 'Home', labelKey: 'nav.home', icon: Home }]
 		}
 	];
 	if (!options.dumpMode) {
 		groups.push({
 			title: 'LLM',
+			titleKey: 'nav.group.llm',
 			items: options.hasLlm
 				? [
-						{ to: '/llm/models', label: 'Models', icon: Bot },
-						{ to: '/llm/providers', label: 'Providers', icon: Boxes },
+						{ to: '/llm/models', label: 'Models', labelKey: 'nav.llm.models', icon: Bot },
+						{
+							to: '/llm/providers',
+							label: 'Providers',
+							labelKey: 'nav.llm.providers',
+							icon: Boxes
+						},
 
 						{
 							to: '/llm/policies',
 							label: 'Policies',
+							labelKey: 'nav.llm.policies',
 							icon: Bolt,
 							groupStart: true
 						},
-						{ to: '/llm/guardrails', label: 'Guardrails', icon: Shield },
-						{ to: '/llm/keys', label: 'Virtual API Keys', icon: KeyRound },
-						{ to: '/llm/costs', label: 'Costs', icon: Coins },
+						{
+							to: '/llm/guardrails',
+							label: 'Guardrails',
+							labelKey: 'nav.llm.guardrails',
+							icon: Shield
+						},
+						{
+							to: '/llm/keys',
+							label: 'Virtual API Keys',
+							labelKey: 'nav.llm.keys',
+							icon: KeyRound
+						},
+						{ to: '/llm/costs', label: 'Costs', labelKey: 'nav.llm.costs', icon: Coins },
 
 						{
 							to: '/llm/analytics',
 							label: 'Analytics',
+							labelKey: 'nav.llm.analytics',
 							icon: BarChart3,
 							groupStart: true
 						},
-						{ to: '/llm/logs', label: 'Logs', icon: ScrollText },
+						{ to: '/llm/logs', label: 'Logs', labelKey: 'nav.llm.logs', icon: ScrollText },
 
 						{
 							to: '/llm/client-setup',
 							label: 'Client Setup',
+							labelKey: 'nav.llm.clientSetup',
 							icon: Cable,
 							groupStart: true
 						},
-						{ to: '/llm/playground', label: 'Chat Playground', icon: Play }
+						{
+							to: '/llm/playground',
+							label: 'Chat Playground',
+							labelKey: 'nav.llm.playground',
+							icon: Play
+						}
 					]
 				: [
 						{
 							to: '/llm/get-started',
 							label: 'Get started',
+							labelKey: 'nav.getStarted',
 							icon: Bot,
 							placeholder: true
 						}
@@ -316,16 +367,28 @@ function navigationGroups(options: {
 		});
 		groups.push({
 			title: 'MCP',
+			titleKey: 'nav.group.mcp',
 			items: options.hasMcp
 				? [
-						{ to: '/mcp/servers', label: 'Servers', icon: Server },
-						{ to: '/mcp/policies', label: 'Policies', icon: ShieldCheck },
-						{ to: '/mcp/playground', label: 'Tool Playground', icon: Play }
+						{ to: '/mcp/servers', label: 'Servers', labelKey: 'nav.mcp.servers', icon: Server },
+						{
+							to: '/mcp/policies',
+							label: 'Policies',
+							labelKey: 'nav.mcp.policies',
+							icon: ShieldCheck
+						},
+						{
+							to: '/mcp/playground',
+							label: 'Tool Playground',
+							labelKey: 'nav.mcp.playground',
+							icon: Play
+						}
 					]
 				: [
 						{
 							to: '/mcp/get-started',
 							label: 'Get started',
+							labelKey: 'nav.getStarted',
 							icon: Server,
 							placeholder: true
 						}
@@ -334,38 +397,62 @@ function navigationGroups(options: {
 	} else {
 		groups.push({
 			title: 'LLM',
+			titleKey: 'nav.group.llm',
 			items: [
-				{ to: '/llm/models', label: 'Models', icon: Bot },
-				{ to: '/llm/client-setup', label: 'Client Setup', icon: Cable }
+				{ to: '/llm/models', label: 'Models', labelKey: 'nav.llm.models', icon: Bot },
+				{
+					to: '/llm/client-setup',
+					label: 'Client Setup',
+					labelKey: 'nav.llm.clientSetup',
+					icon: Cable
+				}
 			]
 		});
 	}
 	groups.push({
 		title: 'Traffic',
+		titleKey: 'nav.group.traffic',
 		items: options.dumpMode
 			? [
-					{ to: '/traffic/listeners', label: 'Listeners', icon: Network },
-					{ to: '/traffic/routes', label: 'Routes', icon: Route },
-					{ to: '/traffic/policies', label: 'Policies', icon: ShieldCheck }
+					{
+						to: '/traffic/listeners',
+						label: 'Listeners',
+						labelKey: 'nav.traffic.listeners',
+						icon: Network
+					},
+					{ to: '/traffic/routes', label: 'Routes', labelKey: 'nav.traffic.routes', icon: Route },
+					{
+						to: '/traffic/policies',
+						label: 'Policies',
+						labelKey: 'nav.traffic.policies',
+						icon: ShieldCheck
+					}
 				]
 			: options.hasTraffic
 				? [
-						{ to: '/traffic/gateways', label: 'Gateways', icon: Network },
+						{
+							to: '/traffic/gateways',
+							label: 'Gateways',
+							labelKey: 'nav.traffic.gateways',
+							icon: Network
+						},
 						...(options.hasBinds
 							? [
 									{
 										to: '/traffic/listeners',
 										label: 'Listeners',
+										labelKey: 'nav.traffic.listeners',
 										icon: Network
 									}
 								]
 							: []),
-						{ to: '/traffic/routes', label: 'Routes', icon: Route }
+						{ to: '/traffic/routes', label: 'Routes', labelKey: 'nav.traffic.routes', icon: Route }
 					]
 				: [
 						{
 							to: '/traffic/get-started',
 							label: 'Get started',
+							labelKey: 'nav.getStarted',
 							icon: Network,
 							placeholder: true
 						}
@@ -373,19 +460,22 @@ function navigationGroups(options: {
 	});
 	groups.push({
 		title: 'Tools',
+		titleKey: 'nav.group.tools',
 		items: options.dumpMode
-			? [{ to: '/cel', label: 'CEL Playground', icon: Braces }]
+			? [{ to: '/cel', label: 'CEL Playground', labelKey: 'nav.tools.cel', icon: Braces }]
 			: [
-					{ to: '/cel', label: 'CEL Playground', icon: Braces },
+					{ to: '/cel', label: 'CEL Playground', labelKey: 'nav.tools.cel', icon: Braces },
 					{
 						to: '/raw-config',
 						label: 'Raw Configuration',
+						labelKey: 'nav.tools.rawConfig',
 						icon: FileCode2,
 						exact: true
 					},
 					{
 						to: '/settings',
 						label: 'Settings',
+						labelKey: 'nav.tools.settings',
 						icon: SlidersHorizontal
 					}
 				]

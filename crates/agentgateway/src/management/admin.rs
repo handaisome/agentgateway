@@ -212,18 +212,48 @@ fn admin_router(state: Arc<AdminState>, ui_assets: &'static include_dir::Dir<'st
 }
 
 fn add_cors_layer() -> CorsLayer {
+	// The admin API is same-origin with the embedded UI by default, so only the
+	// local dev origins are pre-allowed. A separately deployed frontend (see
+	// examples/frontend-backend-split) lists its origins in ADMIN_CORS_ORIGINS
+	// (comma-separated; `*` allows any origin). Extra origins are added to, not
+	// replacing, the built-in defaults.
+	let extra_origins: Vec<String> = std::env::var("ADMIN_CORS_ORIGINS")
+		.map(|value| {
+			value
+				.split(',')
+				.map(str::trim)
+				.filter(|origin| !origin.is_empty())
+				.map(str::to_string)
+				.collect()
+		})
+		.unwrap_or_default();
+
+	let origins = if extra_origins.iter().any(|origin| origin == "*") {
+		tower_http::cors::AllowOrigin::any()
+	} else {
+		let mut allowed: Vec<HeaderValue> = [
+			"http://0.0.0.0:3000",
+			"http://localhost:3000",
+			"http://127.0.0.1:3000",
+			"http://0.0.0.0:19000",
+			"http://127.0.0.1:19000",
+			"http://localhost:19000",
+		]
+		.iter()
+		.filter_map(|origin| HeaderValue::from_str(origin).ok())
+		.collect();
+		for origin in &extra_origins {
+			match HeaderValue::from_str(origin) {
+				Ok(header) if !allowed.contains(&header) => allowed.push(header),
+				Ok(_) => {},
+				Err(error) => warn!("ignoring invalid ADMIN_CORS_ORIGINS entry {origin:?}: {error}"),
+			}
+		}
+		tower_http::cors::AllowOrigin::list(allowed)
+	};
+
 	CorsLayer::new()
-		.allow_origin(
-			[
-				"http://0.0.0.0:3000",
-				"http://localhost:3000",
-				"http://127.0.0.1:3000",
-				"http://0.0.0.0:19000",
-				"http://127.0.0.1:19000",
-				"http://localhost:19000",
-			]
-			.map(|origin| origin.parse::<HeaderValue>().unwrap()),
-		)
+		.allow_origin(origins)
 		.allow_headers([
 			CONTENT_TYPE,
 			AUTHORIZATION,
