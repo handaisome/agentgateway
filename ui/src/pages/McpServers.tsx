@@ -34,6 +34,7 @@ import {
 	useRuntimeInfo,
 	useUpsertConfigResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { splitMcpResourceId, trimTrailingSlash } from '@/mcp';
 import { BackendPoliciesField } from '@/policies/PolicyFormControls';
 import { CollapsiblePolicySection, PolicySection } from '@/policies/PolicyLayout';
@@ -67,6 +68,7 @@ type McpServerRow = Pick<ConfigResource<'mcp.target'>, 'id' | 'source'> & {
 };
 
 export function McpServersPage() {
+	const { t } = useI18n();
 	const [serverDrawer, setServerDrawer] = useStickyQueryParam('server');
 	const settingsOpen = serverDrawer === 'settings';
 	const [settingsEndpoint, setSettingsEndpoint] = useState<string | null>(null);
@@ -167,52 +169,67 @@ export function McpServersPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="MCP Servers"
-				description="Configure MCP targets served by the gateway."
+				title={t('mcpServers.page.title', 'MCP Servers')}
+				description={t(
+					'mcpServers.page.description',
+					'Configure MCP targets served by the gateway.'
+				)}
 				actions={
 					<div className="button-row">
 						<Button
 							icon={<SlidersHorizontal size={16} />}
 							onClick={() => setServerDrawer('settings')}
 						>
-							Settings
+							{t('mcpServers.page.settings', 'Settings')}
 						</Button>
 						<Button type="primary" icon={<Plus size={16} />} onClick={() => openNewServer()}>
-							Add server
+							{t('mcpServers.page.addServer', 'Add server')}
 						</Button>
 					</div>
 				}
 			/>
 
 			{saveError && !activeEditing && !settingsDrawerOpen ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('mcpServers.status.saveFailed', 'Save failed')}>
 					{saveError}
 				</StatusBanner>
 			) : null}
 			{upsertResource.isSuccess || deleteResource.isSuccess ? (
-				<StatusBanner state="ok" title="Configuration saved" />
+				<StatusBanner state="ok" title={t('mcpServers.status.saved', 'Configuration saved')} />
 			) : null}
 
 			{isLoading || error || targetQuery.forbidden || scopedPaths.size === 0 ? (
 				<Panel>
 					{isLoading ? (
-						<StatusBanner state="loading" title="Loading MCP servers" />
+						<StatusBanner
+							state="loading"
+							title={t('mcpServers.status.loading', 'Loading MCP servers')}
+						/>
 					) : error ? (
-						<StatusBanner state="bad" title="Configuration API unavailable">
+						<StatusBanner
+							state="bad"
+							title={t('mcpServers.status.apiUnavailable', 'Configuration API unavailable')}
+						>
 							{error.message}
 						</StatusBanner>
 					) : targetQuery.forbidden ? (
 						<EmptyState
-							title="MCP servers are hidden"
-							description="Your access does not include viewing MCP servers."
+							title={t('mcpServers.empty.hiddenTitle', 'MCP servers are hidden')}
+							description={t(
+								'mcpServers.empty.hiddenDescription',
+								'Your access does not include viewing MCP servers.'
+							)}
 						/>
 					) : targets.length === 0 ? (
 						<EmptyState
-							title="No MCP servers configured"
-							description="Add a target so the gateway can expose MCP traffic."
+							title={t('mcpServers.empty.noneTitle', 'No MCP servers configured')}
+							description={t(
+								'mcpServers.empty.noneDescription',
+								'Add a target so the gateway can expose MCP traffic.'
+							)}
 							action={
 								<Button type="primary" icon={<Server size={16} />} onClick={() => openNewServer()}>
-									Add server
+									{t('mcpServers.page.addServer', 'Add server')}
 								</Button>
 							}
 						/>
@@ -236,16 +253,20 @@ export function McpServersPage() {
 								<div>
 									<h3>{path}</h3>
 									<p>
-										{rows.length} {rows.length === 1 ? 'server' : 'servers'}
+										{t('mcpServers.endpoint.serverCount', '{count} servers', {
+											count: rows.length
+										})}
 									</p>
 								</div>
 								<div className="page-actions">
 									<Link to="/mcp/policies" search={{ endpoint: path }}>
 										<Button size="small" icon={<ShieldCheck size={14} />}>
-											Policies
+											{t('mcpServers.endpoint.policies', 'Policies')}
 											{overrides ? (
 												<Tag color="purple">
-													{overrides} {overrides === 1 ? 'override' : 'overrides'}
+													{t('mcpServers.endpoint.overrideCount', '{count} overrides', {
+														count: overrides
+													})}
 												</Tag>
 											) : null}
 										</Button>
@@ -255,10 +276,12 @@ export function McpServersPage() {
 										icon={<SlidersHorizontal size={14} />}
 										onClick={() => setSettingsEndpoint(path)}
 									>
-										Settings
+										{t('mcpServers.endpoint.settings', 'Settings')}
 										{settingOverrides ? (
 											<Tag color="purple">
-												{settingOverrides} {settingOverrides === 1 ? 'override' : 'overrides'}
+												{t('mcpServers.endpoint.overrideCount', '{count} overrides', {
+													count: settingOverrides
+												})}
 											</Tag>
 										) : null}
 									</Button>
@@ -267,7 +290,7 @@ export function McpServersPage() {
 										icon={<Plus size={14} />}
 										onClick={() => openNewServer(path === '/mcp' ? undefined : path)}
 									>
-										Add server
+										{t('mcpServers.page.addServer', 'Add server')}
 									</Button>
 								</div>
 							</div>
@@ -310,13 +333,25 @@ export function McpServersPage() {
 			) : null}
 			{settingsDrawerOpen && (settingsLoading || settingsError) ? (
 				<Drawer
-					title={settingsEndpoint ? `Settings for ${settingsEndpoint}` : 'Settings'}
+					title={
+						settingsEndpoint
+							? t('mcpServers.settings.titleFor', 'Settings for {endpoint}', {
+									endpoint: settingsEndpoint
+								})
+							: t('mcpServers.settings.title', 'Settings')
+					}
 					onClose={closeSettingsDrawer}
 				>
 					{settingsLoading ? (
-						<StatusBanner state="loading" title="Loading MCP settings" />
+						<StatusBanner
+							state="loading"
+							title={t('mcpServers.settings.loading', 'Loading MCP settings')}
+						/>
 					) : (
-						<StatusBanner state="bad" title="Configuration API unavailable">
+						<StatusBanner
+							state="bad"
+							title={t('mcpServers.status.apiUnavailable', 'Configuration API unavailable')}
+						>
 							{settingsError?.message}
 						</StatusBanner>
 					)}
@@ -360,9 +395,9 @@ export function McpServersPage() {
 			) : null}
 			{deletingServer ? (
 				<ConfirmDialog
-					title="Delete MCP server?"
+					title={t('mcpServers.delete.title', 'Delete MCP server?')}
 					destructive
-					confirmLabel="Delete server"
+					confirmLabel={t('mcpServers.delete.label', 'Delete server')}
 					confirmDisabled={saving}
 					onCancel={() => setDeletingServer(null)}
 					onConfirm={() => {
@@ -375,11 +410,14 @@ export function McpServersPage() {
 					}}
 				>
 					<p>
-						Delete <strong>{splitMcpResourceId(deletingServer).name}</strong>
+						{t('mcpServers.delete.bodyPrefix', 'Delete')}{' '}
+						<strong>{splitMcpResourceId(deletingServer).name}</strong>
 						{splitMcpResourceId(deletingServer).endpoint
-							? ` from ${splitMcpResourceId(deletingServer).endpoint}`
+							? t('mcpServers.delete.bodyFrom', ' from {endpoint}', {
+									endpoint: splitMcpResourceId(deletingServer).endpoint ?? ''
+								})
 							: ''}
-						? Traffic can no longer be sent to this target.
+						{t('mcpServers.delete.bodySuffix', '? Traffic can no longer be sent to this target.')}
 					</p>
 				</ConfirmDialog>
 			) : null}
@@ -394,6 +432,7 @@ function McpServerTable(props: {
 	onEdit: (id: string) => void;
 	onDelete: (id: string) => void;
 }) {
+	const { t } = useI18n();
 	return (
 		<Table<McpServerRow>
 			className="mcp-server-table"
@@ -403,19 +442,21 @@ function McpServerTable(props: {
 			tableLayout="fixed"
 			columns={[
 				{
-					title: 'Name',
+					title: t('mcpServers.table.name', 'Name'),
 					key: 'name',
 					width: '24%',
 					className: 'strong',
 					render: (_, { target }) => {
-						const warnings = targetWarnings(target);
+						const warnings = targetWarnings(t, target);
 						return (
 							<>
 								{target.name}
 								{warnings.length ? (
 									<Tooltip content={warnings.join(' ')}>
 										<Tag color="warning">
-											{warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
+											{t('mcpServers.table.warningCount', '{count} warnings', {
+												count: warnings.length
+											})}
 										</Tag>
 									</Tooltip>
 								) : null}
@@ -424,41 +465,46 @@ function McpServerTable(props: {
 					}
 				},
 				{
-					title: 'Transport',
+					title: t('mcpServers.table.transport', 'Transport'),
 					key: 'transport',
 					width: 160,
-					render: (_, { target }) => <Tag>{transportLabel(targetKind(target))}</Tag>
+					render: (_, { target }) => <Tag>{transportLabel(t, targetKind(target))}</Tag>
 				},
 				{
-					title: 'Target',
+					title: t('mcpServers.table.target', 'Target'),
 					key: 'target',
 					ellipsis: true,
-					render: (_, { target }) => <code>{targetEndpoint(target)}</code>
+					render: (_, { target }) => <code>{targetEndpoint(t, target)}</code>
 				},
 				{
 					key: 'actions',
 					align: 'right',
 					width: 104,
-					onHeaderCell: () => ({ 'aria-label': 'Actions' }),
+					onHeaderCell: () => ({ 'aria-label': t('mcpServers.table.actions', 'Actions') }),
 					render: (_, { id, source }) => {
 						const canDelete = !props.hybrid || source === 'database';
 						return (
 							<div className="row-actions">
-								<Tooltip content="Edit server">
+								<Tooltip content={t('mcpServers.row.editServer', 'Edit server')}>
 									<Button
-										aria-label="Edit server"
+										aria-label={t('mcpServers.row.editServer', 'Edit server')}
 										icon={<Pencil size={16} />}
 										onClick={() => props.onEdit(id)}
 									/>
 								</Tooltip>
 								<Tooltip
 									content={
-										canDelete ? 'Delete server' : 'File-owned servers cannot be deleted here'
+										canDelete
+											? t('mcpServers.row.deleteServer', 'Delete server')
+											: t(
+													'mcpServers.row.fileOwnedCannotDelete',
+													'File-owned servers cannot be deleted here'
+												)
 									}
 								>
 									<Button
 										danger
-										aria-label="Delete server"
+										aria-label={t('mcpServers.row.deleteServer', 'Delete server')}
 										icon={<Trash2 size={16} />}
 										disabled={props.saving || !canDelete}
 										onClick={() => props.onDelete(id)}
@@ -485,9 +531,16 @@ export function McpSettingsDrawer(props: {
 	onClose: () => void;
 	onSave: (settings: McpSettingsResource) => void;
 }) {
+	const { t } = useI18n();
 	return (
 		<Drawer
-			title={props.endpoint ? `Settings for ${props.endpoint}` : 'Settings'}
+			title={
+				props.endpoint
+					? t('mcpServers.settings.titleFor', 'Settings for {endpoint}', {
+							endpoint: props.endpoint
+						})
+					: t('mcpServers.settings.title', 'Settings')
+			}
 			onClose={props.onClose}
 			error={props.saveError}
 		>
@@ -515,15 +568,24 @@ function McpSettings(props: {
 	saving: boolean;
 	onSave: (settings: McpSettingsResource) => void;
 }) {
+	const { t } = useI18n();
 	const [binding, setBinding] = useState<GatewayBindingValue>({
 		gateways: props.mcp?.gateways ?? null,
 		port: props.mcp?.port ?? null
 	});
 	// Settings an endpoint leaves unset come from the shared settings.
 	const shared = props.sharedSettings;
-	const inheritLabel = (value?: string | null) => (value ? `Inherit (${value})` : 'Inherit');
-	const inheritDescription = 'Use the shared MCP setting.';
-	const overrideHint = props.endpoint ? 'Overrides the shared MCP setting.' : undefined;
+	const inheritLabel = (value?: string | null) =>
+		value
+			? t('mcpServers.settings.inheritWith', 'Inherit ({value})', { value })
+			: t('mcpServers.settings.inherit', 'Inherit');
+	const inheritDescription = t(
+		'mcpServers.settings.inheritDescription',
+		'Use the shared MCP setting.'
+	);
+	const overrideHint = props.endpoint
+		? t('mcpServers.settings.overrideHint', 'Overrides the shared MCP setting.')
+		: undefined;
 	const [statefulMode, setStatefulMode] = useState<McpStatefulMode | 'inherit'>(
 		props.mcp?.statefulMode ?? (props.endpoint ? 'inherit' : 'stateful')
 	);
@@ -584,28 +646,33 @@ function McpSettings(props: {
 			}}
 		>
 			{props.readOnlyFields?.size ? (
-				<StatusBanner state="warn" title="Some settings are file-owned">
-					Disabled fields are managed by the file configuration. Other MCP settings can still be
-					saved to the database.
+				<StatusBanner
+					state="warn"
+					title={t('mcpServers.settings.fileOwnedTitle', 'Some settings are file-owned')}
+				>
+					{t(
+						'mcpServers.settings.fileOwnedBody',
+						'Disabled fields are managed by the file configuration. Other MCP settings can still be saved to the database.'
+					)}
 				</StatusBanner>
 			) : null}
 			{props.endpoint ? null : (
 				<PolicySection
 					icon={<Server size={17} />}
-					title="Gateway binding"
-					description="Choose how MCP is exposed."
+					title={t('mcpServers.settings.bindingTitle', 'Gateway binding')}
+					description={t('mcpServers.settings.bindingDescription', 'Choose how MCP is exposed.')}
 				>
 					<div className="form-grid">
 						<GatewayBindingEditor
 							config={props.config}
 							value={binding}
 							defaultPort={3000}
-							portLabel="Port"
+							portLabel={t('mcpServers.settings.port', 'Port')}
 							portPlaceholder="3000"
 							portTooltip={props.help.field<McpConfig>(
 								'LocalSimpleMcpConfig',
 								'port',
-								'Gateway port for MCP traffic.'
+								t('mcpServers.settings.portTooltip', 'Gateway port for MCP traffic.')
 							)}
 							disabled={bindingReadOnly}
 							onChange={setBinding}
@@ -615,21 +682,27 @@ function McpSettings(props: {
 			)}
 			<CollapsiblePolicySection
 				icon={<SlidersHorizontal size={17} />}
-				title="MCP behavior"
-				description="Choose session, tool-prefix, and failure behavior."
+				title={t('mcpServers.settings.behaviorTitle', 'MCP behavior')}
+				description={t(
+					'mcpServers.settings.behaviorDescription',
+					'Choose session, tool-prefix, and failure behavior.'
+				)}
 			>
 				<div className="form-grid">
 					<FieldGroup
-						label="State mode"
+						label={t('mcpServers.settings.stateMode', 'State mode')}
 						hint={statefulMode === 'inherit' ? undefined : overrideHint}
 						tooltip={props.help.field<McpConfig>(
 							'LocalSimpleMcpConfig',
 							'statefulMode',
-							'Controls whether MCP sessions are preserved by the gateway.'
+							t(
+								'mcpServers.settings.stateModeTooltip',
+								'Controls whether MCP sessions are preserved by the gateway.'
+							)
 						)}
 					>
 						<EnumSelector
-							ariaLabel="State mode"
+							ariaLabel={t('mcpServers.settings.stateMode', 'State mode')}
 							value={statefulMode}
 							options={[
 								...(props.endpoint
@@ -643,13 +716,19 @@ function McpSettings(props: {
 									: []),
 								{
 									value: 'stateless',
-									label: 'Stateless',
-									description: 'Do not preserve MCP session state between requests.'
+									label: t('mcpServers.settings.stateless', 'Stateless'),
+									description: t(
+										'mcpServers.settings.statelessDescription',
+										'Do not preserve MCP session state between requests.'
+									)
 								},
 								{
 									value: 'stateful',
-									label: 'Stateful',
-									description: 'Preserve MCP sessions so targets can keep per-session context.'
+									label: t('mcpServers.settings.stateful', 'Stateful'),
+									description: t(
+										'mcpServers.settings.statefulDescription',
+										'Preserve MCP sessions so targets can keep per-session context.'
+									)
 								}
 							]}
 							schema={props.help.node([
@@ -663,16 +742,19 @@ function McpSettings(props: {
 						/>
 					</FieldGroup>
 					<FieldGroup
-						label="Prefix mode"
+						label={t('mcpServers.settings.prefixMode', 'Prefix mode')}
 						hint={prefixMode === 'inherit' ? undefined : overrideHint}
 						tooltip={props.help.field<McpConfig>(
 							'LocalSimpleMcpConfig',
 							'prefixMode',
-							'Controls whether target names are prefixed when exposing tools.'
+							t(
+								'mcpServers.settings.prefixModeTooltip',
+								'Controls whether target names are prefixed when exposing tools.'
+							)
 						)}
 					>
 						<EnumSelector
-							ariaLabel="Prefix mode"
+							ariaLabel={t('mcpServers.settings.prefixMode', 'Prefix mode')}
 							value={prefixMode}
 							options={[
 								...(props.endpoint
@@ -684,9 +766,12 @@ function McpSettings(props: {
 											}
 										]
 									: []),
-								{ value: 'conditional', label: 'Conditional' },
-								{ value: 'always', label: 'Always' },
-								{ value: 'never', label: 'Never' }
+								{
+									value: 'conditional',
+									label: t('mcpServers.settings.conditional', 'Conditional')
+								},
+								{ value: 'always', label: t('mcpServers.settings.always', 'Always') },
+								{ value: 'never', label: t('mcpServers.settings.never', 'Never') }
 							]}
 							schema={props.help.node([
 								'$defs',
@@ -699,12 +784,12 @@ function McpSettings(props: {
 						/>
 					</FieldGroup>
 					<FieldGroup
-						label="Failure mode"
+						label={t('mcpServers.settings.failureMode', 'Failure mode')}
 						hint={failureMode === 'inherit' ? undefined : overrideHint}
 						tooltip={props.help.field<McpConfig>('LocalSimpleMcpConfig', 'failureMode')}
 					>
 						<EnumSelector
-							ariaLabel="Failure mode"
+							ariaLabel={t('mcpServers.settings.failureMode', 'Failure mode')}
 							value={failureMode}
 							options={[
 								...(props.endpoint
@@ -716,8 +801,8 @@ function McpSettings(props: {
 											}
 										]
 									: []),
-								{ value: 'failClosed', label: 'Fail closed' },
-								{ value: 'failOpen', label: 'Fail open' }
+								{ value: 'failClosed', label: t('mcpServers.settings.failClosed', 'Fail closed') },
+								{ value: 'failOpen', label: t('mcpServers.settings.failOpen', 'Fail open') }
 							]}
 							schema={props.help.node(['$defs', 'McpBackendFailureMode'])}
 							disabled={props.readOnlyFields?.has('failureMode')}
@@ -725,7 +810,7 @@ function McpSettings(props: {
 						/>
 					</FieldGroup>
 					<Field
-						label="SSE keep-alive"
+						label={t('mcpServers.settings.sseKeepAlive', 'SSE keep-alive')}
 						hint={sseKeepAlive.trim() ? overrideHint : undefined}
 						tooltip={props.help.field<McpConfig>('LocalSimpleMcpConfig', 'sseKeepAlive')}
 					>
@@ -740,21 +825,27 @@ function McpSettings(props: {
 			</CollapsiblePolicySection>
 			<CollapsiblePolicySection
 				icon={<Info size={17} />}
-				title="Server info"
+				title={t('mcpServers.settings.serverInfoTitle', 'Server info')}
 				description={
 					props.endpoint
-						? 'Setting any field replaces the shared server info and instructions as a whole.'
-						: 'Override the server info and instructions reported to clients when multiplexing targets.'
+						? t(
+								'mcpServers.settings.serverInfoReplace',
+								'Setting any field replaces the shared server info and instructions as a whole.'
+							)
+						: t(
+								'mcpServers.settings.serverInfoOverride',
+								'Override the server info and instructions reported to clients when multiplexing targets.'
+							)
 				}
 				summary={
 					props.endpoint && Object.keys(serverOverrides).length > 0 ? (
-						<Tag color="purple">override</Tag>
+						<Tag color="purple">{t('mcpServers.settings.overrideTag', 'override')}</Tag>
 					) : undefined
 				}
 			>
 				<div className="form-grid">
 					<Field
-						label="Name"
+						label={t('mcpServers.settings.serverName', 'Name')}
 						tooltip={props.help.field<NonNullable<McpConfig['server']>>(
 							'McpServerOverrides',
 							'name'
@@ -768,7 +859,7 @@ function McpSettings(props: {
 						/>
 					</Field>
 					<Field
-						label="Version"
+						label={t('mcpServers.settings.serverVersion', 'Version')}
 						tooltip={props.help.field<NonNullable<McpConfig['server']>>(
 							'McpServerOverrides',
 							'version'
@@ -781,7 +872,7 @@ function McpSettings(props: {
 						/>
 					</Field>
 					<Field
-						label="Title"
+						label={t('mcpServers.settings.serverTitle', 'Title')}
 						tooltip={props.help.field<NonNullable<McpConfig['server']>>(
 							'McpServerOverrides',
 							'title'
@@ -795,7 +886,7 @@ function McpSettings(props: {
 					</Field>
 				</div>
 				<Field
-					label="Instructions"
+					label={t('mcpServers.settings.serverInstructions', 'Instructions')}
 					tooltip={props.help.field<NonNullable<McpConfig['server']>>(
 						'McpServerOverrides',
 						'instructions'
@@ -809,8 +900,8 @@ function McpSettings(props: {
 				</Field>
 			</CollapsiblePolicySection>
 			<ConfigDiffSaveActions
-				diffTitle="MCP settings resource diff"
-				saveLabel="Save settings"
+				diffTitle={t('mcpServers.settings.diffTitle', 'MCP settings resource diff')}
+				saveLabel={t('mcpServers.settings.saveLabel', 'Save settings')}
 				saving={props.saving}
 				saveDisabled={mcpSettingsFields
 					.filter(field => !props.endpoint || (field !== 'gateways' && field !== 'port'))
@@ -859,6 +950,7 @@ function McpServerEditor(props: {
 	onCancel: () => void;
 	onSave: (value: McpTargetResource, previousId?: string) => void;
 }) {
+	const { t } = useI18n();
 	const [form, setForm] = useState(() => formFrom(props.initial));
 	const [initialForm] = useState(form);
 	const [endpointText, setEndpointText] = useState(props.initialEndpoint ?? '');
@@ -913,7 +1005,7 @@ function McpServerEditor(props: {
 		delete (base as Record<string, unknown>).stdio;
 		delete (base as Record<string, unknown>).openapi;
 		if (kind === 'stdio') {
-			const env = envText.trim() ? parseEnvYaml(envText) : {};
+			const env = envText.trim() ? parseEnvYaml(t, envText) : {};
 			return {
 				...base,
 				stdio: {
@@ -952,10 +1044,16 @@ function McpServerEditor(props: {
 		try {
 			setError(null);
 			if (endpoint && !endpoint.startsWith('/'))
-				throw new Error('Endpoint path must start with /.');
+				throw new Error(
+					t('mcpServers.editor.endpointPathError', 'Endpoint path must start with /.')
+				);
 			return targetPreview();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Invalid server configuration');
+			setError(
+				err instanceof Error
+					? err.message
+					: t('mcpServers.editor.invalidConfiguration', 'Invalid server configuration')
+			);
 			return null;
 		}
 	}
@@ -967,7 +1065,11 @@ function McpServerEditor(props: {
 
 	return (
 		<Drawer
-			title={props.previousId ? 'Edit MCP server' : 'Add MCP server'}
+			title={
+				props.previousId
+					? t('mcpServers.editor.editTitle', 'Edit MCP server')
+					: t('mcpServers.editor.addTitle', 'Add MCP server')
+			}
 			onClose={props.onCancel}
 			error={props.saveError}
 			raw={{
@@ -987,8 +1089,8 @@ function McpServerEditor(props: {
 			footer={requestClose => (
 				<ConfigDiffSaveActions
 					allowHybridWrite={props.allowHybridWrite}
-					diffTitle="MCP server resource diff"
-					saveLabel="Save server"
+					diffTitle={t('mcpServers.editor.diffTitle', 'MCP server resource diff')}
+					saveLabel={t('mcpServers.editor.saveLabel', 'Save server')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={save}
@@ -1003,12 +1105,12 @@ function McpServerEditor(props: {
 			<LostFieldsWarning lost={merged.lost} />
 			<div className="form-grid">
 				<Field
-					label="Server name"
+					label={t('mcpServers.editor.serverName', 'Server name')}
 					path="name"
 					tooltip={props.help.field<McpTarget>(
 						'LocalMcpTarget',
 						'name',
-						'Name used to identify this MCP target.'
+						t('mcpServers.editor.serverNameTooltip', 'Name used to identify this MCP target.')
 					)}
 				>
 					<Input
@@ -1018,31 +1120,40 @@ function McpServerEditor(props: {
 					/>
 				</Field>
 				<Field
-					label="Endpoint"
+					label={t('mcpServers.editor.endpoint', 'Endpoint')}
 					path="endpoint"
 					tooltip={props.help.field<McpEndpoint>(
 						'LocalMcpEndpoint',
 						'path',
-						'Path of the MCP endpoint serving this target. Leave empty to serve it at /mcp.'
+						t(
+							'mcpServers.editor.endpointTooltip',
+							'Path of the MCP endpoint serving this target. Leave empty to serve it at /mcp.'
+						)
 					)}
 				>
 					<FreeformCombobox
-						ariaLabel="Endpoint"
+						ariaLabel={t('mcpServers.editor.endpoint', 'Endpoint')}
 						value={endpointText}
 						options={props.endpointOptions}
 						onChange={setEndpointText}
-						placeholder="Default (/mcp)"
+						placeholder={t('mcpServers.editor.endpointPlaceholder', 'Default (/mcp)')}
 					/>
 				</Field>
 			</div>
-			<FieldGroup label="Transport" tooltip="How the gateway connects to this MCP target.">
+			<FieldGroup
+				label={t('mcpServers.editor.transport', 'Transport')}
+				tooltip={t(
+					'mcpServers.editor.transportTooltip',
+					'How the gateway connects to this MCP target.'
+				)}
+			>
 				<SegmentedControl
-					ariaLabel="Transport"
+					ariaLabel={t('mcpServers.editor.transport', 'Transport')}
 					value={kind}
 					className="mcp-transport-control"
 					options={targetKinds.map(value => ({
 						value,
-						label: transportLabel(value)
+						label: transportLabel(t, value)
 					}))}
 					onChange={value =>
 						update({
@@ -1058,12 +1169,15 @@ function McpServerEditor(props: {
 			{kind === 'stdio' ? (
 				<>
 					<Field
-						label="Command"
+						label={t('mcpServers.editor.command', 'Command')}
 						path="stdio.cmd"
 						tooltip={props.help.field<McpTarget>(
 							'LocalMcpTarget1',
 							'stdio.cmd',
-							'Command to launch for command-line MCP servers.'
+							t(
+								'mcpServers.editor.commandTooltip',
+								'Command to launch for command-line MCP servers.'
+							)
 						)}
 					>
 						<Input
@@ -1073,11 +1187,14 @@ function McpServerEditor(props: {
 						/>
 					</Field>
 					<Field
-						label="Arguments"
+						label={t('mcpServers.editor.arguments', 'Arguments')}
 						tooltip={props.help.field<McpTarget>(
 							'LocalMcpTarget1',
 							'stdio.args',
-							'Command arguments passed to the MCP server process.'
+							t(
+								'mcpServers.editor.argumentsTooltip',
+								'Command arguments passed to the MCP server process.'
+							)
 						)}
 					>
 						<Input
@@ -1087,11 +1204,14 @@ function McpServerEditor(props: {
 						/>
 					</Field>
 					<FieldGroup
-						label="Environment YAML"
+						label={t('mcpServers.editor.envYaml', 'Environment YAML')}
 						tooltip={props.help.field<McpTarget>(
 							'LocalMcpTarget1',
 							'stdio.env',
-							'Environment variables set for the MCP server process.'
+							t(
+								'mcpServers.editor.envYamlTooltip',
+								'Environment variables set for the MCP server process.'
+							)
 						)}
 					>
 						<MiniMonacoEditor
@@ -1105,7 +1225,7 @@ function McpServerEditor(props: {
 						checked={clearEnv}
 						onChange={event => update({ clearEnv: event.target.checked })}
 					>
-						Clear environment
+						{t('mcpServers.editor.clearEnv', 'Clear environment')}
 					</Checkbox>
 				</>
 			) : (
@@ -1118,18 +1238,18 @@ function McpServerEditor(props: {
 								? props.help.field<McpTarget>(
 										'LocalMcpTarget1',
 										'sse.host',
-										'URL of the MCP server endpoint.'
+										t('mcpServers.editor.urlTooltip', 'URL of the MCP server endpoint.')
 									)
 								: kind === 'openapi'
 									? props.help.field<McpTarget>(
 											'LocalMcpTarget1',
 											'openapi.host',
-											'URL of the MCP server endpoint.'
+											t('mcpServers.editor.urlTooltip', 'URL of the MCP server endpoint.')
 										)
 									: props.help.field<McpTarget>(
 											'LocalMcpTarget1',
 											'mcp.host',
-											'URL of the MCP server endpoint.'
+											t('mcpServers.editor.urlTooltip', 'URL of the MCP server endpoint.')
 										)
 						}
 					>
@@ -1144,32 +1264,35 @@ function McpServerEditor(props: {
 					{kind === 'openapi' ? (
 						<>
 							<FieldGroup
-								label="Schema source"
+								label={t('mcpServers.editor.schemaSource', 'Schema source')}
 								tooltip={props.help.field<McpTarget>(
 									'LocalMcpTarget1',
 									'openapi.schema',
-									'Where to load the OpenAPI schema document from.'
+									t(
+										'mcpServers.editor.schemaSourceTooltip',
+										'Where to load the OpenAPI schema document from.'
+									)
 								)}
 							>
 								<SegmentedControl
-									ariaLabel="Schema source"
+									ariaLabel={t('mcpServers.editor.schemaSource', 'Schema source')}
 									value={schemaMode}
 									options={[
 										{ value: 'url', label: 'URL' },
-										{ value: 'file', label: 'File' },
-										{ value: 'inline', label: 'Inline' }
+										{ value: 'file', label: t('mcpServers.editor.schemaFile', 'File') },
+										{ value: 'inline', label: t('mcpServers.editor.schemaInline', 'Inline') }
 									]}
 									onChange={value => update({ schemaMode: value })}
 								/>
 							</FieldGroup>
 							{schemaMode === 'inline' ? (
 								<FieldGroup
-									label="Schema"
+									label={t('mcpServers.editor.schema', 'Schema')}
 									missing={!schemaValue.trim()}
 									tooltip={props.help.field<McpTarget>(
 										'LocalMcpTarget1',
 										'openapi.schema',
-										'Inline OpenAPI schema document.'
+										t('mcpServers.editor.schemaInlineTooltip', 'Inline OpenAPI schema document.')
 									)}
 								>
 									<MiniMonacoEditor
@@ -1180,14 +1303,20 @@ function McpServerEditor(props: {
 								</FieldGroup>
 							) : (
 								<Field
-									label="Schema"
+									label={t('mcpServers.editor.schema', 'Schema')}
 									missing={!schemaValue.trim()}
 									tooltip={props.help.field<McpTarget>(
 										'LocalMcpTarget1',
 										'openapi.schema',
 										schemaMode === 'file'
-											? 'Path to the OpenAPI schema document on disk.'
-											: 'URL to fetch the OpenAPI schema document from.'
+											? t(
+													'mcpServers.editor.schemaFileTooltip',
+													'Path to the OpenAPI schema document on disk.'
+												)
+											: t(
+													'mcpServers.editor.schemaUrlTooltip',
+													'URL to fetch the OpenAPI schema document from.'
+												)
 									)}
 								>
 									<Input
@@ -1213,7 +1342,7 @@ function McpServerEditor(props: {
 				</>
 			)}
 			{error ? (
-				<StatusBanner state="bad" title="Invalid server">
+				<StatusBanner state="bad" title={t('mcpServers.editor.invalidServer', 'Invalid server')}>
 					{error}
 				</StatusBanner>
 			) : null}
@@ -1235,10 +1364,16 @@ function networkTarget(target: McpTarget) {
 	return undefined;
 }
 
-function targetEndpoint(target: McpTarget) {
+type TranslateFn = (
+	key: string,
+	fallback: string,
+	vars?: Record<string, string | number>
+) => string;
+
+function targetEndpoint(t: TranslateFn, target: McpTarget) {
 	if ('stdio' in target) return stdioCommandLine(target.stdio);
 	const network = networkTarget(target);
-	if (!network) return 'n/a';
+	if (!network) return t('mcpServers.table.notApplicable', 'n/a');
 	const host = network.host ?? 'localhost';
 	const port = network.port ? `:${network.port}` : '';
 	const path = network.path ?? '';
@@ -1254,20 +1389,23 @@ function shellDisplayArg(value: string) {
 	return /\s/.test(value) ? JSON.stringify(value) : value;
 }
 
-function targetWarnings(target: McpTarget) {
+function targetWarnings(t: TranslateFn, target: McpTarget) {
 	const warnings: string[] = [];
-	if (!target.name.trim()) warnings.push('Server name is required.');
-	if (target.name.includes(':')) warnings.push('Server name must not contain ":".');
-	if ('stdio' in target && !target.stdio.cmd.trim()) warnings.push('Command is required.');
+	if (!target.name.trim())
+		warnings.push(t('mcpServers.warnings.nameRequired', 'Server name is required.'));
+	if (target.name.includes(':'))
+		warnings.push(t('mcpServers.warnings.nameColon', 'Server name must not contain ":".'));
+	if ('stdio' in target && !target.stdio.cmd.trim())
+		warnings.push(t('mcpServers.warnings.commandRequired', 'Command is required.'));
 	if (!('stdio' in target)) {
 		const network = networkTarget(target);
-		if (!network?.host) warnings.push('URL should be set.');
+		if (!network?.host) warnings.push(t('mcpServers.warnings.urlMissing', 'URL should be set.'));
 	}
 	if (
 		'openapi' in target &&
 		!schemaSourceValue(target.openapi.schema, schemaSourceMode(target.openapi.schema)).trim()
 	)
-		warnings.push('Schema is required.');
+		warnings.push(t('mcpServers.warnings.schemaRequired', 'Schema is required.'));
 	return warnings;
 }
 
@@ -1275,18 +1413,18 @@ function splitArgs(value: string) {
 	return value.trim() ? value.trim().split(/\s+/) : [];
 }
 
-function parseEnvYaml(value: string) {
+function parseEnvYaml(t: TranslateFn, value: string) {
 	const parsed = parseYamlText(value);
 	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-		throw new Error('Environment must be a YAML mapping.');
+		throw new Error(t('mcpServers.editor.envYamlError', 'Environment must be a YAML mapping.'));
 	}
 	return Object.fromEntries(Object.entries(parsed).map(([key, item]) => [key, String(item)]));
 }
 
-function transportLabel(kind: McpTargetKind) {
+function transportLabel(t: TranslateFn, kind: McpTargetKind) {
 	if (kind === 'mcp') return 'Streamable HTTP';
-	if (kind === 'sse') return 'Legacy SSE';
-	if (kind === 'stdio') return 'Command Line';
+	if (kind === 'sse') return t('mcpServers.transport.legacySse', 'Legacy SSE');
+	if (kind === 'stdio') return t('mcpServers.transport.commandLine', 'Command Line');
 	return 'OpenAPI';
 }
 

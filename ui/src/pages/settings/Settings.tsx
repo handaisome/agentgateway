@@ -1,17 +1,29 @@
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
 import { Menu } from 'antd';
 
+import { useI18n } from '@/i18n';
+
+// `labelKey` keeps the constant usable outside of React (main.tsx redirects by `to`
+// only); `label` stays as the English fallback rendered via `t(labelKey, label)`.
 export const settingsTabs = [
-	{ to: '/settings/ui', label: 'UI' },
-	{ to: '/settings/observability', label: 'Observability' }
+	{ to: '/settings/ui', label: 'UI', labelKey: 'settings.tabs.ui' },
+	{
+		to: '/settings/observability',
+		label: 'Observability',
+		labelKey: 'settings.tabs.observability'
+	}
 ] as const;
 
 export function SettingsLayout() {
+	const { t } = useI18n();
 	const pathname = useRouterState({ select: state => state.location.pathname });
 	const active = settingsTabs.find(tab => pathname.endsWith(tab.to));
 	return (
 		<div className="settings-layout">
-			<nav className="settings-nav nav-list" aria-label="Settings">
+			<nav
+				className="settings-nav nav-list"
+				aria-label={t('settings.layout.ariaLabel', 'Settings')}
+			>
 				<Menu
 					mode="inline"
 					inlineIndent={9}
@@ -20,10 +32,10 @@ export function SettingsLayout() {
 						{
 							type: 'group',
 							key: 'settings',
-							label: 'Settings',
+							label: t('settings.layout.group', 'Settings'),
 							children: settingsTabs.map(tab => ({
 								key: tab.to,
-								label: <Link to={tab.to}>{tab.label}</Link>
+								label: <Link to={tab.to}>{t(tab.labelKey, tab.label)}</Link>
 							}))
 						}
 					]}

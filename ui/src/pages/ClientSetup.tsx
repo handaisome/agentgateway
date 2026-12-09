@@ -31,6 +31,8 @@ import { contentKeys } from '@/contentKeys';
 import { hasKeyValue, keyLabel, maskKey } from '@/credentialDisplay';
 import { llmGatewayOrigin } from '@/gatewayUrls';
 import { useConfigDumpMode, useLlmClientData, useRuntimeInfo } from '@/hooks';
+import type { I18nValue } from '@/i18n';
+import { useI18n } from '@/i18n';
 import { modelLabel, modelMatchHeaders, modelOptionValue, modelSubtitle } from '@/modelLabel';
 import {
 	catalogProviderName,
@@ -76,6 +78,7 @@ type RequestModelOption =
 	| { kind: 'virtual'; name: string; icon: ReactNode; searchText: string };
 
 export function ClientSetupPage() {
+	const { t } = useI18n();
 	const mode = useConfigDumpMode();
 	// XDS mode has no local LLM config: models come from the config dump instead.
 	const dumpMode = mode.data?.mode === 'dump';
@@ -108,12 +111,12 @@ export function ClientSetupPage() {
 				kind: 'virtual' as const,
 				name: item.name,
 				value: item.name,
-				description: 'Virtual model',
+				description: t('clientSetup.option.virtualModel', 'Virtual model'),
 				icon: <GitBranch size={16} />,
 				searchText: `${item.name} virtual`
 			}))
 		],
-		[models, providers, virtualModels]
+		[models, providers, virtualModels, t]
 	);
 	const rawVirtualKeys = useMemo(() => apiKeys.filter(hasKeyValue), [apiKeys]);
 	// The proxy does not know its externally reachable URL in XDS mode, so there is nothing to derive.
@@ -156,50 +159,78 @@ export function ClientSetupPage() {
 	const matchHeadersText = Object.entries(matchHeaders)
 		.map(([name, value]) => `${name}: ${value}`)
 		.join(', ');
-	const recipes = clientRecipes({
-		baseUrl: effectiveBaseUrl,
-		model: requestModel || 'model',
-		apiKey,
-		headers: matchHeaders
-	});
+	const recipes = clientRecipes(
+		{
+			baseUrl: effectiveBaseUrl,
+			model: requestModel || 'model',
+			apiKey,
+			headers: matchHeaders
+		},
+		t
+	);
 	const activeRecipe = recipes.find(recipe => recipe.id === selectedIntegration) ?? recipes[0];
 
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Client Setup"
-				description="Generate connection settings and snippets for LLM clients."
+				title={t('clientSetup.title', 'Client Setup')}
+				description={t(
+					'clientSetup.description',
+					'Generate connection settings and snippets for LLM clients.'
+				)}
 			/>
 			{configDataError ? (
-				<StatusBanner state="bad" title="Configuration API unavailable">
+				<StatusBanner
+					state="bad"
+					title={t('clientSetup.configApiUnavailable', 'Configuration API unavailable')}
+				>
 					{configDataError.message}
 				</StatusBanner>
 			) : null}
 			{dumpMode ? (
-				<StatusBanner state="info" title="This page configures the client only">
-					Nothing here is written to the gateway. It does not create or change Gateway, HTTPRoute,
-					AgentgatewayBackend, AgentgatewayPolicy or Secret resources.
+				<StatusBanner
+					state="info"
+					title={t('clientSetup.clientOnlyTitle', 'This page configures the client only')}
+				>
+					{t(
+						'clientSetup.clientOnlyBody',
+						'Nothing here is written to the gateway. It does not create or change Gateway, HTTPRoute, AgentgatewayBackend, AgentgatewayPolicy or Secret resources.'
+					)}
 				</StatusBanner>
 			) : null}
 			{dumpMode && !dumpModelNames.length && !mode.isLoading ? (
-				<StatusBanner state="warn" title="No models in the gateway dump">
-					No public model is present in the active dump. Type the model name the client should
-					request.
+				<StatusBanner
+					state="warn"
+					title={t('clientSetup.noModelsInDumpTitle', 'No models in the gateway dump')}
+				>
+					{t(
+						'clientSetup.noModelsInDumpBody',
+						'No public model is present in the active dump. Type the model name the client should request.'
+					)}
 				</StatusBanner>
 			) : null}
 			{!dumpMode && modelOptions.length === 0 && !modelsLoading ? (
 				modelsHidden ? (
-					<StatusBanner state="info" title="Models are hidden">
-						Your access does not include viewing models.
+					<StatusBanner
+						state="info"
+						title={t('clientSetup.modelsHiddenTitle', 'Models are hidden')}
+					>
+						{t('clientSetup.modelsHiddenBody', 'Your access does not include viewing models.')}
 					</StatusBanner>
 				) : (
-					<StatusBanner state="warn" title="No models configured">
-						Create an LLM model before wiring clients to the gateway.
+					<StatusBanner state="warn" title={t('clientSetup.noModelsTitle', 'No models configured')}>
+						{t(
+							'clientSetup.noModelsBody',
+							'Create an LLM model before wiring clients to the gateway.'
+						)}
 					</StatusBanner>
 				)
 			) : null}
 			{claudeSubscriptionWarning(selectedModelConfig, providers) ? (
-				<StatusBanner state="warn" title="Claude subscription key detected">
+				<StatusBanner
+					state="warn"
+					title={t('clientSetup.claudeSubscriptionTitle', 'Claude subscription key detected')}
+				>
 					{claudeSubscriptionWarning(selectedModelConfig, providers)}
 				</StatusBanner>
 			) : null}
@@ -207,14 +238,20 @@ export function ClientSetupPage() {
 			<section className="client-setup-layout">
 				<Panel className="client-setup-controls">
 					<div className="section-heading">
-						<h3>Connection</h3>
+						<h3>{t('clientSetup.connection', 'Connection')}</h3>
 					</div>
 					<Field
-						label="Gateway base URL"
+						label={t('clientSetup.gatewayBaseUrl', 'Gateway base URL')}
 						hint={
 							dumpMode
-								? 'The gateway cannot know its external URL. Enter the one clients use, including any route prefix.'
-								: 'SDK snippets use this URL with /v1 appended.'
+								? t(
+										'clientSetup.gatewayBaseUrlHintDump',
+										'The gateway cannot know its external URL. Enter the one clients use, including any route prefix.'
+									)
+								: t(
+										'clientSetup.gatewayBaseUrlHint',
+										'SDK snippets use this URL with /v1 appended.'
+									)
 						}
 					>
 						<Input
@@ -227,30 +264,36 @@ export function ClientSetupPage() {
 						/>
 					</Field>
 					<FieldGroup
-						label="Model"
+						label={t('clientSetup.model', 'Model')}
 						hint={
 							matchHeadersText
-								? `Clients must send ${matchHeadersText} to reach this model.`
+								? t(
+										'clientSetup.modelMatchHeadersHint',
+										'Clients must send {headers} to reach this model.',
+										{
+											headers: matchHeadersText
+										}
+									)
 								: undefined
 						}
 					>
 						{dumpMode ? (
 							<FreeformCombobox
-								ariaLabel="Model"
+								ariaLabel={t('clientSetup.model', 'Model')}
 								value={selectedModel}
 								options={dumpModelNames}
 								onChange={value => {
 									setModelTouched(true);
 									setModel(value);
 								}}
-								placeholder="Select or type a model"
-								emptyText="No models in the dump"
+								placeholder={t('clientSetup.modelPlaceholder', 'Select or type a model')}
+								emptyText={t('clientSetup.modelEmpty', 'No models in the dump')}
 							/>
 						) : (
 							<Dropdown
-								ariaLabel="Model"
+								ariaLabel={t('clientSetup.model', 'Model')}
 								value={selectedModel}
-								placeholder="No models"
+								placeholder={t('clientSetup.noModels', 'No models')}
 								searchable
 								options={modelOptions.map(item => ({
 									value: item.value,
@@ -268,8 +311,11 @@ export function ClientSetupPage() {
 					</FieldGroup>
 					{dumpMode && isWildcardModelName(selectedModel) ? (
 						<Field
-							label="Specific model"
-							hint="The dump lists a pattern; clients have to request a concrete model."
+							label={t('clientSetup.specificModel', 'Specific model')}
+							hint={t(
+								'clientSetup.specificModelHintDump',
+								'The dump lists a pattern; clients have to request a concrete model.'
+							)}
 						>
 							{(id, hintId) => (
 								<div className="target-resolved-composite">
@@ -278,35 +324,41 @@ export function ClientSetupPage() {
 									) : null}
 									<Input
 										id={id}
-										aria-label="Specific model"
+										aria-label={t('clientSetup.specificModel', 'Specific model')}
 										aria-describedby={hintId}
 										value={specificModel}
 										onChange={event => setSpecificModel(event.target.value)}
-										placeholder="Model name"
+										placeholder={t('clientSetup.modelName', 'Model name')}
 									/>
 								</div>
 							)}
 						</Field>
 					) : null}
 					{selectedModelConfig && isWildcardModelName(selectedModelConfig.name) ? (
-						<Field label="Specific model" hint="Model uses a wildcard; specify the specific model.">
+						<Field
+							label={t('clientSetup.specificModel', 'Specific model')}
+							hint={t(
+								'clientSetup.specificModelHint',
+								'Model uses a wildcard; specify the specific model.'
+							)}
+						>
 							{(id, hintId) => (
 								<WildcardModelSelector
 									id={id}
-									ariaLabel="Specific model"
+									ariaLabel={t('clientSetup.specificModel', 'Specific model')}
 									aria-describedby={hintId}
 									model={selectedModelConfig}
 									value={specificModel}
 									provider={selectedCatalogProvider}
 									onChange={setSpecificModel}
-									placeholder="Select or type a model"
+									placeholder={t('clientSetup.modelPlaceholder', 'Select or type a model')}
 								/>
 							)}
 						</Field>
 					) : null}
-					<FieldGroup label="Virtual API key">
+					<FieldGroup label={t('clientSetup.virtualApiKey', 'Virtual API key')}>
 						<Dropdown
-							ariaLabel="Virtual API key"
+							ariaLabel={t('clientSetup.virtualApiKey', 'Virtual API key')}
 							value={
 								apiKeyMode === 'saved' && selectedVirtualKey ? selectedVirtualKey.key : '__raw__'
 							}
@@ -318,7 +370,7 @@ export function ClientSetupPage() {
 								})),
 								{
 									value: '__raw__',
-									label: 'Raw value',
+									label: t('clientSetup.rawValue', 'Raw value'),
 									icon: <Code2 size={16} />
 								}
 							]}
@@ -333,7 +385,7 @@ export function ClientSetupPage() {
 						/>
 					</FieldGroup>
 					{apiKeyMode === 'raw' || rawVirtualKeys.length === 0 ? (
-						<Field label="Raw API key">
+						<Field label={t('clientSetup.rawApiKey', 'Raw API key')}>
 							<Input
 								value={rawKey}
 								onChange={event => setRawKey(event.target.value)}
@@ -343,18 +395,20 @@ export function ClientSetupPage() {
 					) : null}
 					<div className="client-setup-summary">
 						<div>
-							<span>Base URL</span>
+							<span>{t('clientSetup.summaryBaseUrl', 'Base URL')}</span>
 							<code>
-								{effectiveBaseUrl.trim() ? `${effectiveBaseUrl.replace(/\/$/, '')}/v1` : 'Not set'}
+								{effectiveBaseUrl.trim()
+									? `${effectiveBaseUrl.replace(/\/$/, '')}/v1`
+									: t('clientSetup.notSet', 'Not set')}
 							</code>
 						</div>
 						<div>
-							<span>Model</span>
-							<code>{requestModel || 'No model selected'}</code>
+							<span>{t('clientSetup.model', 'Model')}</span>
+							<code>{requestModel || t('clientSetup.noModelSelected', 'No model selected')}</code>
 						</div>
 						<div>
-							<span>Auth</span>
-							<code>{apiKey ? `Bearer ${maskKey(apiKey)}` : 'None'}</code>
+							<span>{t('clientSetup.summaryAuth', 'Auth')}</span>
+							<code>{apiKey ? `Bearer ${maskKey(apiKey)}` : t('clientSetup.none', 'None')}</code>
 						</div>
 					</div>
 				</Panel>
@@ -368,8 +422,14 @@ export function ClientSetupPage() {
 					/>
 				) : (
 					<Panel>
-						<StatusBanner state="info" title="Enter the gateway base URL">
-							Client snippets appear once the URL is set, so they never carry a placeholder host.
+						<StatusBanner
+							state="info"
+							title={t('clientSetup.enterBaseUrlTitle', 'Enter the gateway base URL')}
+						>
+							{t(
+								'clientSetup.enterBaseUrlBody',
+								'Client snippets appear once the URL is set, so they never carry a placeholder host.'
+							)}
 						</StatusBanner>
 					</Panel>
 				)}
@@ -416,12 +476,13 @@ function ClientRecipeCard(props: {
 	selectedIntegration: string;
 	onSelectIntegration: (value: string) => void;
 }) {
+	const { t } = useI18n();
 	return (
 		<Panel className="client-recipe-card">
 			<div className="client-recipe-toolbar">
-				<FieldGroup label="Integration">
+				<FieldGroup label={t('clientSetup.integration', 'Integration')}>
 					<Dropdown
-						ariaLabel="Integration"
+						ariaLabel={t('clientSetup.integration', 'Integration')}
 						className="client-recipe-select"
 						value={props.selectedIntegration}
 						options={props.recipes.map(recipe => ({
@@ -455,12 +516,15 @@ function ClientRecipeCard(props: {
 	);
 }
 
-function clientRecipes(args: {
-	baseUrl: string;
-	model: string;
-	apiKey: string;
-	headers?: Record<string, string>;
-}): ClientRecipe[] {
+function clientRecipes(
+	args: {
+		baseUrl: string;
+		model: string;
+		apiKey: string;
+		headers?: Record<string, string>;
+	},
+	t: I18nValue['t']
+): ClientRecipe[] {
 	const base = args.baseUrl.replace(/\/$/, '');
 	const v1 = `${base}/v1`;
 	const completions = `${v1}/chat/completions`;
@@ -492,7 +556,10 @@ export AGENTGATEWAY_API_KEY=${JSON.stringify(args.apiKey)}  # Alternatively, typ
 		{
 			id: 'curl',
 			title: 'curl',
-			description: 'Send a chat completion request to agentgateway with curl.',
+			description: t(
+				'clientSetup.recipe.curl.description',
+				'Send a chat completion request to agentgateway with curl.'
+			),
 			icon: 'curl',
 			language: 'bash',
 			code: `curl ${JSON.stringify(completions)} ${continuation}
@@ -507,7 +574,10 @@ ${curlAuthorization}${curlMatchHeaders}  -H "Content-Type: application/json" ${c
 		{
 			id: 'claude-code',
 			title: 'Claude Code',
-			description: 'Connect Claude Code to agentgateway using the Anthropic Messages API.',
+			description: t(
+				'clientSetup.recipe.claudeCode.description',
+				'Connect Claude Code to agentgateway using the Anthropic Messages API.'
+			),
 			icon: 'claude',
 			language: 'bash',
 			code: `export ANTHROPIC_AUTH_TOKEN=${JSON.stringify(requiredApiKey)}
@@ -518,23 +588,40 @@ claude --model ${JSON.stringify(args.model)}`
 		{
 			id: 'claude-desktop',
 			title: 'Claude Desktop',
-			description: 'Connect Claude Desktop to agentgateway using third-party inference settings.',
+			description: t(
+				'clientSetup.recipe.claudeDesktop.description',
+				'Connect Claude Desktop to agentgateway using third-party inference settings.'
+			),
 			icon: 'claude',
 			steps: [
 				<Fragment key="developer-mode">
-					Open Claude Desktop and enable developer mode: <strong>Help</strong> &gt;{' '}
-					<strong>Troubleshooting</strong> &gt; <strong>Enable Developer Mode</strong>.
+					{t(
+						'clientSetup.step.claudeDesktop.developerModePrefix',
+						'Open Claude Desktop and enable developer mode:'
+					)}{' '}
+					<strong>Help</strong> &gt; <strong>Troubleshooting</strong> &gt;{' '}
+					<strong>Enable Developer Mode</strong>
+					{t('clientSetup.step.claudeDesktop.developerModeSuffix', '.')}
 				</Fragment>,
 				<Fragment key="relaunch">
-					Fully quit and relaunch Claude Desktop. A new <strong>Developer</strong> menu appears in
-					the menu bar.
+					{t(
+						'clientSetup.step.claudeDesktop.relaunchPrefix',
+						'Fully quit and relaunch Claude Desktop. A new '
+					)}
+					<strong>Developer</strong>
+					{t('clientSetup.step.claudeDesktop.relaunchSuffix', ' menu appears in the menu bar.')}
 				</Fragment>,
 				<Fragment key="configure-gateway">
-					Open <strong>Developer</strong> &gt; <strong>Configure Third-Party Inference</strong> &gt;{' '}
-					<strong>Gateway</strong>.
+					{t('clientSetup.step.claudeDesktop.configureGatewayPrefix', 'Open ')}
+					<strong>Developer</strong> &gt; <strong>Configure Third-Party Inference</strong> &gt;{' '}
+					<strong>Gateway</strong>
+					{t('clientSetup.step.claudeDesktop.configureGatewaySuffix', '.')}
 				</Fragment>,
 				<Fragment key="enter-key">
-					Enter the gateway URL and virtual API key, save, then restart Claude Desktop.
+					{t(
+						'clientSetup.step.claudeDesktop.enterKey',
+						'Enter the gateway URL and virtual API key, save, then restart Claude Desktop.'
+					)}
 				</Fragment>
 			],
 			language: 'text',
@@ -544,7 +631,10 @@ API Key: ${requiredApiKey}`
 		{
 			id: 'codex',
 			title: 'Codex CLI',
-			description: 'Connect Codex CLI to agentgateway with a custom model provider.',
+			description: t(
+				'clientSetup.recipe.codex.description',
+				'Connect Codex CLI to agentgateway with a custom model provider.'
+			),
 			icon: 'codex',
 			language: 'bash',
 			code: `export OPENAI_API_KEY=${JSON.stringify(requiredApiKey)}
@@ -561,14 +651,21 @@ codex --model "${args.model}" \\
 		{
 			id: 'opencode',
 			title: 'OpenCode',
-			description: 'Connect OpenCode to agentgateway.',
+			description: t(
+				'clientSetup.recipe.openCode.description',
+				'Connect OpenCode to agentgateway.'
+			),
 			icon: 'opencode',
 			steps: [
 				<Fragment key="create-config">
-					Create this <code>opencode.json</code> in your project root.
+					{t('clientSetup.step.openCode.createConfigPrefix', 'Create this ')}
+					<code>opencode.json</code>
+					{t('clientSetup.step.openCode.createConfigSuffix', ' in your project root.')}
 				</Fragment>,
 				<Fragment key="run">
-					Run <code>opencode</code> from the same directory.
+					{t('clientSetup.step.openCode.runPrefix', 'Run ')}
+					<code>opencode</code>
+					{t('clientSetup.step.openCode.runSuffix', ' from the same directory.')}
 				</Fragment>
 			],
 			language: 'bash',
@@ -599,16 +696,31 @@ opencode`
 		{
 			id: 'pi',
 			title: 'Pi',
-			description: 'Connect Pi to agentgateway using the Responses API.',
+			description: t(
+				'clientSetup.recipe.pi.description',
+				'Connect Pi to agentgateway using the Responses API.'
+			),
 			icon: 'pi',
 			steps: [
 				<Fragment key="add-config">
-					Add this configuration to <code>~/.pi/agent/models.json</code>. If the file exists, merge
-					the <code>agentgateway</code> entry into its <code>providers</code> object.
+					{t('clientSetup.step.pi.addConfigPrefix', 'Add this configuration to ')}
+					<code>~/.pi/agent/models.json</code>
+					{t('clientSetup.step.pi.addConfigMiddle', '. If the file exists, merge the ')}
+					<code>agentgateway</code>
+					{t('clientSetup.step.pi.addConfigMiddle2', ' entry into its ')}
+					<code>providers</code>
+					{t('clientSetup.step.pi.addConfigSuffix', ' object.')}
 				</Fragment>,
 				<Fragment key="select-model">
-					Start <code>pi</code>, then use <code>/model</code> to select <code>{args.model}</code>{' '}
-					under <code>agentgateway</code>.
+					{t('clientSetup.step.pi.selectModelPrefix', 'Start ')}
+					<code>pi</code>
+					{t('clientSetup.step.pi.selectModelMiddle', ', then use ')}
+					<code>/model</code>
+					{t('clientSetup.step.pi.selectModelMiddle2', ' to select ')}
+					<code>{args.model}</code>
+					{t('clientSetup.step.pi.selectModelMiddle3', ' under ')}
+					<code>agentgateway</code>
+					{t('clientSetup.step.pi.selectModelSuffix', '.')}
 				</Fragment>
 			],
 			language: 'json',
@@ -630,19 +742,36 @@ opencode`
 		{
 			id: 'goose',
 			title: 'Goose',
-			description: 'Connect Goose to agentgateway using its OpenAI provider.',
+			description: t(
+				'clientSetup.recipe.goose.description',
+				'Connect Goose to agentgateway using its OpenAI provider.'
+			),
 			icon: 'goose',
 			steps: [
 				<Fragment key="configure">
-					Run <code>goose configure</code> &gt; <strong>Configure Providers</strong> &gt;{' '}
-					<strong>OpenAI</strong>, or export the variables below before starting a session.
+					{t('clientSetup.step.goose.configurePrefix', 'Run ')}
+					<code>goose configure</code> &gt; <strong>Configure Providers</strong> &gt;{' '}
+					<strong>OpenAI</strong>
+					{t(
+						'clientSetup.step.goose.configureSuffix',
+						', or export the variables below before starting a session.'
+					)}
 				</Fragment>,
 				<Fragment key="persist">
-					To persist the settings, add them to <code>~/.config/goose/config.yaml</code>.
+					{t('clientSetup.step.goose.persistPrefix', 'To persist the settings, add them to ')}
+					<code>~/.config/goose/config.yaml</code>
+					{t('clientSetup.step.goose.persistSuffix', '.')}
 				</Fragment>,
 				<Fragment key="custom-model">
-					<code>goose configure</code> cannot enter custom model names; set <code>GOOSE_MODEL</code>{' '}
-					in <code>config.yaml</code> for models missing from the provider list.
+					<code>goose configure</code>
+					{t('clientSetup.step.goose.customModelMiddle', ' cannot enter custom model names; set ')}
+					<code>GOOSE_MODEL</code>
+					{t('clientSetup.step.goose.customModelMiddle2', ' in ')}
+					<code>config.yaml</code>
+					{t(
+						'clientSetup.step.goose.customModelSuffix',
+						' for models missing from the provider list.'
+					)}
 				</Fragment>
 			],
 			language: 'bash',
@@ -658,18 +787,32 @@ goose session`
 		{
 			id: 'cursor',
 			title: 'Cursor',
-			description: 'Connect Cursor to agentgateway using the OpenAI base URL override.',
+			description: t(
+				'clientSetup.recipe.cursor.description',
+				'Connect Cursor to agentgateway using the OpenAI base URL override.'
+			),
 			icon: 'cursor',
 			steps: [
 				<Fragment key="open-settings">
-					Open <strong>Cursor Settings</strong> &gt; <strong>Models</strong>.
+					{t('clientSetup.step.cursor.openSettingsPrefix', 'Open ')}
+					<strong>Cursor Settings</strong> &gt; <strong>Models</strong>
+					{t('clientSetup.step.cursor.openSettingsSuffix', '.')}
 				</Fragment>,
 				<Fragment key="override-url">
-					Enable <strong>Override OpenAI Base URL</strong> and set it to <code>{base}</code>.
+					{t('clientSetup.step.cursor.overrideUrlPrefix', 'Enable ')}
+					<strong>Override OpenAI Base URL</strong>
+					{t('clientSetup.step.cursor.overrideUrlMiddle', ' and set it to ')}
+					<code>{base}</code>
+					{t('clientSetup.step.cursor.overrideUrlSuffix', '.')}
 				</Fragment>,
 				<Fragment key="add-model">
-					Add <code>{args.model}</code> as a custom model, then test from <strong>Ask</strong> or{' '}
-					<strong>Plan</strong> mode.
+					{t('clientSetup.step.cursor.addModelPrefix', 'Add ')}
+					<code>{args.model}</code>
+					{t('clientSetup.step.cursor.addModelMiddle', ' as a custom model, then test from ')}
+					<strong>Ask</strong>
+					{t('clientSetup.step.cursor.addModelMiddle2', ' or ')}
+					<strong>Plan</strong>
+					{t('clientSetup.step.cursor.addModelSuffix', ' mode.')}
 				</Fragment>
 			],
 			language: 'text',
@@ -680,16 +823,30 @@ Custom model: ${args.model}`
 		{
 			id: 'github-copilot',
 			title: 'GitHub Copilot',
-			description: 'Connect VS Code Copilot Business or Enterprise to agentgateway.',
+			description: t(
+				'clientSetup.recipe.githubCopilot.description',
+				'Connect VS Code Copilot Business or Enterprise to agentgateway.'
+			),
 			icon: 'copilot',
 			steps: [
 				<Fragment key="open-settings">
-					Open <strong>VS Code Settings</strong> and search for <code>github.copilot</code>.
+					{t('clientSetup.step.githubCopilot.openSettingsPrefix', 'Open ')}
+					<strong>VS Code Settings</strong>
+					{t('clientSetup.step.githubCopilot.openSettingsMiddle', ' and search for ')}
+					<code>github.copilot</code>
+					{t('clientSetup.step.githubCopilot.openSettingsSuffix', '.')}
 				</Fragment>,
 				<Fragment key="set-proxy">
-					Edit <code>settings.json</code> and set the advanced proxy URL.
+					{t('clientSetup.step.githubCopilot.setProxyPrefix', 'Edit ')}
+					<code>settings.json</code>
+					{t('clientSetup.step.githubCopilot.setProxySuffix', ' and set the advanced proxy URL.')}
 				</Fragment>,
-				<Fragment key="reload">Reload VS Code and test Copilot suggestions or chat.</Fragment>
+				<Fragment key="reload">
+					{t(
+						'clientSetup.step.githubCopilot.reload',
+						'Reload VS Code and test Copilot suggestions or chat.'
+					)}
+				</Fragment>
 			],
 			language: 'json',
 			code: `{
@@ -701,15 +858,26 @@ Custom model: ${args.model}`
 		{
 			id: 'continue',
 			title: 'Continue',
-			description: 'Connect Continue to agentgateway using an OpenAI-compatible model.',
+			description: t(
+				'clientSetup.recipe.continue.description',
+				'Connect Continue to agentgateway using an OpenAI-compatible model.'
+			),
 			icon: 'continue',
 			steps: [
 				<Fragment key="add-config">
-					Add this configuration to <code>~/.continue/config.yaml</code>. If the file exists, add
-					the model to its <code>models</code> list.
+					{t('clientSetup.step.continue.addConfigPrefix', 'Add this configuration to ')}
+					<code>~/.continue/config.yaml</code>
+					{t(
+						'clientSetup.step.continue.addConfigMiddle',
+						'. If the file exists, add the model to its '
+					)}
+					<code>models</code>
+					{t('clientSetup.step.continue.addConfigSuffix', ' list.')}
 				</Fragment>,
 				<Fragment key="select-model">
-					Save the file, then select <strong>agentgateway</strong> in the Continue model selector.
+					{t('clientSetup.step.continue.selectModelPrefix', 'Save the file, then select ')}
+					<strong>agentgateway</strong>
+					{t('clientSetup.step.continue.selectModelSuffix', ' in the Continue model selector.')}
 				</Fragment>
 			],
 			language: 'text',
@@ -725,16 +893,30 @@ models:
 		{
 			id: 'devin-desktop',
 			title: 'Devin Desktop',
-			description: 'Connect the Claude Agent in Devin Desktop (formerly Windsurf) to agentgateway.',
+			description: t(
+				'clientSetup.recipe.devinDesktop.description',
+				'Connect the Claude Agent in Devin Desktop (formerly Windsurf) to agentgateway.'
+			),
 			icon: 'windsurf',
 			steps: [
 				<Fragment key="open-settings">
-					Run <strong>Preferences: Open User Settings (JSON)</strong> in Devin Desktop and merge
-					this configuration into it.
+					{t('clientSetup.step.devinDesktop.openSettingsPrefix', 'Run ')}
+					<strong>Preferences: Open User Settings (JSON)</strong>
+					{t(
+						'clientSetup.step.devinDesktop.openSettingsSuffix',
+						' in Devin Desktop and merge this configuration into it.'
+					)}
 				</Fragment>,
 				<Fragment key="select-claude-agent">
-					Restart Devin Desktop, open a new agent tab, and select <strong>Claude Agent</strong>.
-					Cascade, the built-in agent, does not use these settings.
+					{t(
+						'clientSetup.step.devinDesktop.selectClaudeAgentPrefix',
+						'Restart Devin Desktop, open a new agent tab, and select '
+					)}
+					<strong>Claude Agent</strong>
+					{t(
+						'clientSetup.step.devinDesktop.selectClaudeAgentSuffix',
+						'. Cascade, the built-in agent, does not use these settings.'
+					)}
 				</Fragment>
 			],
 			language: 'json',
@@ -756,7 +938,10 @@ models:
 		{
 			id: 'openai-js',
 			title: 'OpenAI JavaScript SDK',
-			description: 'Call agentgateway using the OpenAI JavaScript SDK.',
+			description: t(
+				'clientSetup.recipe.openaiJs.description',
+				'Call agentgateway using the OpenAI JavaScript SDK.'
+			),
 			icon: 'codex',
 			provider: 'openai',
 			language: 'ts',
@@ -777,7 +962,10 @@ console.log(response.choices[0]?.message?.content);`
 		{
 			id: 'openai-python',
 			title: 'OpenAI Python SDK',
-			description: 'Call agentgateway using the OpenAI Python SDK.',
+			description: t(
+				'clientSetup.recipe.openaiPython.description',
+				'Call agentgateway using the OpenAI Python SDK.'
+			),
 			icon: 'codex',
 			provider: 'openai',
 			language: 'python',

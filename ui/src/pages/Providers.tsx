@@ -31,12 +31,14 @@ import {
 	useRuntimeInfo,
 	useUpsertConfigResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { ProviderConfigEditor } from '@/pages/models/ProviderConfigEditor';
 import { cleanEmpty } from '@/policies/policyUtils';
 import { type SchemaHelp, useSchemaHelp } from '@/schemaHelp';
 import type { LlmModel, LlmProvider, ProviderName } from '@/types';
 
 export function ProvidersPage() {
+	const { t } = useI18n();
 	const runtime = useRuntimeInfo();
 	const hybrid = runtime.data?.ui.configStoreMode === 'hybrid';
 	const providerQuery = useConfigResourcesByKind('llm.provider');
@@ -125,41 +127,61 @@ export function ProvidersPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="LLM Providers"
-				description="Define reusable provider credentials and connection settings for models."
+				title={t('providers.page.title', 'LLM Providers')}
+				description={t(
+					'providers.page.description',
+					'Define reusable provider credentials and connection settings for models.'
+				)}
 				actions={
 					<Button type="primary" icon={<Plus size={16} />} onClick={openNewProvider}>
-						Add provider
+						{t('providers.list.addProvider', 'Add provider')}
 					</Button>
 				}
 			/>
 
 			{saveError && !activeEditing ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('providers.status.saveFailed', 'Save failed')}>
 					{saveError}
 				</StatusBanner>
 			) : null}
-			{saved ? <StatusBanner state="ok" title="Configuration saved" /> : null}
+			{saved ? (
+				<StatusBanner
+					state="ok"
+					title={t('providers.status.configurationSaved', 'Configuration saved')}
+				/>
+			) : null}
 
 			<Panel>
 				{isLoading ? (
-					<StatusBanner state="loading" title="Loading providers" />
+					<StatusBanner
+						state="loading"
+						title={t('providers.status.loading', 'Loading providers')}
+					/>
 				) : error ? (
-					<StatusBanner state="bad" title="Configuration API unavailable">
+					<StatusBanner
+						state="bad"
+						title={t('providers.status.apiUnavailable', 'Configuration API unavailable')}
+					>
 						{error.message}
 					</StatusBanner>
 				) : providerQuery.forbidden ? (
 					<EmptyState
-						title="Providers are hidden"
-						description="Your access does not include viewing providers."
+						title={t('providers.empty.hiddenTitle', 'Providers are hidden')}
+						description={t(
+							'providers.empty.hiddenDescription',
+							'Your access does not include viewing providers.'
+						)}
 					/>
 				) : providers.length === 0 ? (
 					<EmptyState
-						title="No shared providers configured"
-						description="Add a provider when multiple models should share the same credentials or upstream connection settings."
+						title={t('providers.empty.noneTitle', 'No shared providers configured')}
+						description={t(
+							'providers.empty.noneDescription',
+							'Add a provider when multiple models should share the same credentials or upstream connection settings.'
+						)}
 						action={
 							<Button type="primary" icon={<Plus size={16} />} onClick={openNewProvider}>
-								Add provider
+								{t('providers.list.addProvider', 'Add provider')}
 							</Button>
 						}
 					/>
@@ -171,11 +193,15 @@ export function ProvidersPage() {
 							dataSource={providers}
 							pagination={false}
 							columns={[
-								{ title: 'Name', dataIndex: 'name', className: 'strong' },
+								{
+									title: t('providers.table.name', 'Name'),
+									dataIndex: 'name',
+									className: 'strong'
+								},
 								...(hybrid
 									? [
 											{
-												title: 'Source',
+												title: t('providers.table.source', 'Source'),
 												key: 'source',
 												render: (_: unknown, provider: LlmProvider) => (
 													<Tag>{databaseBacked(provider) ? 'Database' : 'File'}</Tag>
@@ -184,36 +210,41 @@ export function ProvidersPage() {
 										]
 									: []),
 								{
-									title: 'Provider',
+									title: t('providers.table.provider', 'Provider'),
 									key: 'provider',
 									render: (_, provider) => (
 										<ProviderBadge provider={providerLabel(provider.provider) as ProviderName} />
 									)
 								},
 								{
-									title: 'Upstream model',
+									title: t('providers.table.upstreamModel', 'Upstream model'),
 									key: 'model',
-									render: (_, provider) => provider.params?.model || 'Incoming model'
+									render: (_, provider) =>
+										provider.params?.model || t('providers.table.incomingModel', 'Incoming model')
 								},
 								{
-									title: 'Used by',
+									title: t('providers.table.usedBy', 'Used by'),
 									key: 'usage',
 									render: (_, provider) => {
 										if (modelQuery.forbidden) return '—';
 										const usage = providerUsage(provider.name, models).length;
 										return usage ? (
 											<Tag color="success">
-												{usage} {usage === 1 ? 'model' : 'models'}
+												{usage === 1
+													? t('providers.table.modelCount', '{count} model', { count: usage })
+													: t('providers.table.modelCountPlural', '{count} models', {
+															count: usage
+														})}
 											</Tag>
 										) : (
-											<Tag>unused</Tag>
+											<Tag>{t('providers.table.unused', 'unused')}</Tag>
 										);
 									}
 								},
 								{
 									key: 'actions',
 									align: 'right',
-									onHeaderCell: () => ({ 'aria-label': 'Actions' }),
+									onHeaderCell: () => ({ 'aria-label': t('providers.table.actions', 'Actions') }),
 									render: (_, provider) => {
 										// Usage is unknown when the models are hidden, so the provider counts as referenced.
 										const used =
@@ -221,19 +252,24 @@ export function ProvidersPage() {
 										const fileOwned = hybrid && !databaseBacked(provider);
 										return (
 											<div className="row-actions">
-												<Tooltip content="Add model using this provider">
+												<Tooltip
+													content={t(
+														'providers.row.addModelTooltip',
+														'Add model using this provider'
+													)}
+												>
 													<ButtonLink
 														color="default"
 														variant="outlined"
-														aria-label="Add model using provider"
+														aria-label={t('providers.row.addModel', 'Add model using provider')}
 														icon={<Bot size={16} />}
 														to="/llm/models"
 														search={{ provider: provider.name }}
 													/>
 												</Tooltip>
-												<Tooltip content="Edit provider">
+												<Tooltip content={t('providers.row.editProvider', 'Edit provider')}>
 													<Button
-														aria-label="Edit provider"
+														aria-label={t('providers.row.editProvider', 'Edit provider')}
 														icon={<Pencil size={16} />}
 														onClick={() => openEditProvider(provider)}
 													/>
@@ -241,15 +277,21 @@ export function ProvidersPage() {
 												<Tooltip
 													content={
 														used
-															? 'Provider is referenced by models'
+															? t(
+																	'providers.row.referencedByModels',
+																	'Provider is referenced by models'
+																)
 															: fileOwned
-																? 'File-owned providers cannot be deleted here'
-																: 'Delete provider'
+																? t(
+																		'providers.row.fileOwnedCannotDelete',
+																		'File-owned providers cannot be deleted here'
+																	)
+																: t('providers.row.deleteProvider', 'Delete provider')
 													}
 												>
 													<Button
 														danger
-														aria-label="Delete provider"
+														aria-label={t('providers.row.deleteProvider', 'Delete provider')}
 														icon={<Trash2 size={16} />}
 														disabled={used || saving || fileOwned}
 														onClick={() => setDeletingProvider(provider.name)}
@@ -280,15 +322,16 @@ export function ProvidersPage() {
 			) : null}
 			{deletingProvider ? (
 				<ConfirmDialog
-					title="Delete provider?"
+					title={t('providers.confirm.title', 'Delete provider?')}
 					destructive
-					confirmLabel="Delete provider"
+					confirmLabel={t('providers.confirm.label', 'Delete provider')}
 					confirmDisabled={saving}
 					onCancel={() => setDeletingProvider(null)}
 					onConfirm={() => deleteProvider(deletingProvider)}
 				>
 					<p>
-						Delete <strong>{deletingProvider}</strong>? This cannot be undone.
+						{t('providers.confirm.bodyPrefix', 'Delete')} <strong>{deletingProvider}</strong>
+						{t('providers.confirm.bodySuffix', '? This cannot be undone.')}
 					</p>
 				</ConfirmDialog>
 			) : null}
@@ -307,6 +350,7 @@ function ProviderEditor(props: {
 	onSave: (provider: LlmProvider, previousName?: string) => void;
 }) {
 	const [provider, setProvider] = useState<LlmProvider>(props.initial);
+	const { t } = useI18n();
 	const [initialDraft] = useState(() => JSON.stringify(props.initial));
 	const [saveAttempted, setSaveAttempted] = useState(false);
 	const merged = useMergedEdits(
@@ -317,7 +361,9 @@ function ProviderEditor(props: {
 	const preview = merged.value;
 	const invalidApiKey = invalidProviderApiKey(provider.params?.apiKey);
 	const providerApiKeyError =
-		saveAttempted && invalidApiKey ? 'Enter a value, or choose Unset.' : null;
+		saveAttempted && invalidApiKey
+			? t('providers.editor.apiKeyRequired', 'Enter a value, or choose Unset.')
+			: null;
 
 	function save() {
 		setSaveAttempted(true);
@@ -334,7 +380,11 @@ function ProviderEditor(props: {
 
 	return (
 		<Drawer
-			title={props.previousName ? 'Edit provider' : 'Add provider'}
+			title={
+				props.previousName
+					? t('providers.editor.editTitle', 'Edit provider')
+					: t('providers.editor.addTitle', 'Add provider')
+			}
 			onClose={props.onCancel}
 			dirty={JSON.stringify(provider) !== initialDraft}
 			saving={props.saving}
@@ -355,8 +405,8 @@ function ProviderEditor(props: {
 						original: props.previousName ? props.initial : {},
 						modified: preview ?? {}
 					}}
-					diffTitle="Provider resource diff"
-					saveLabel="Save provider"
+					diffTitle={t('providers.editor.diffTitle', 'Provider resource diff')}
+					saveLabel={t('providers.editor.saveLabel', 'Save provider')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={save}
@@ -367,12 +417,15 @@ function ProviderEditor(props: {
 			<LostFieldsWarning lost={merged.lost} />
 			<div className="form-grid">
 				<Field
-					label="Provider name"
+					label={t('providers.editor.name', 'Provider name')}
 					path="name"
 					tooltip={props.help.field<LlmProvider>(
 						'LocalLLMProvider',
 						'name',
-						'Models reference this name from their provider field.'
+						t(
+							'providers.editor.nameTooltip',
+							'Models reference this name from their provider field.'
+						)
 					)}
 				>
 					<Input

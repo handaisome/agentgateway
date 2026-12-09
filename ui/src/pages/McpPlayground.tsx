@@ -25,6 +25,7 @@ import {
 	useStoredStringState,
 	useUpsertPolicyResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import {
 	extractMcpTools,
 	type McpTool,
@@ -54,6 +55,7 @@ const storageKeys = {
 };
 
 export function McpPlaygroundPage() {
+	const { t } = useI18n();
 	const { endpoints, targetsHidden, corsFor } = useMcpEndpoints();
 	const runtime = useRuntimeInfo();
 	const hybrid = runtime.data?.ui.configStoreMode === 'hybrid';
@@ -140,7 +142,11 @@ export function McpPlaygroundPage() {
 				setToolName(nextTools[0].name);
 			}
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'MCP initialize failed');
+			setError(
+				err instanceof Error
+					? err.message
+					: t('mcpPlayground.initializeFailed', 'MCP initialize failed')
+			);
 		} finally {
 			setLoading(null);
 		}
@@ -153,7 +159,10 @@ export function McpPlaygroundPage() {
 			const toolArguments =
 				selectedTool?.inputSchema && schemaHasSimpleProperties(selectedTool.inputSchema)
 					? argumentsFromForm(selectedTool.inputSchema, argumentValues)
-					: parseArguments(argumentsJson);
+					: parseArguments(
+							argumentsJson,
+							t('mcpPlayground.parseArgumentsError', 'Arguments must be a JSON object.')
+						);
 			const response = await sendMcpJsonRpc({
 				baseUrl,
 				sessionId,
@@ -171,7 +180,9 @@ export function McpPlaygroundPage() {
 			setResult(response);
 			if (response.sessionId) setSessionId(response.sessionId);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'MCP tools/call failed');
+			setError(
+				err instanceof Error ? err.message : t('mcpPlayground.callFailed', 'MCP tools/call failed')
+			);
 		} finally {
 			setLoading(null);
 		}
@@ -180,17 +191,20 @@ export function McpPlaygroundPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="MCP Playground"
-				description="List and call tools through the MCP gateway."
+				title={t('mcpPlayground.page.title', 'MCP Playground')}
+				description={t(
+					'mcpPlayground.page.description',
+					'List and call tools through the MCP gateway.'
+				)}
 			/>
 			{needsCors ? (
 				<StatusBanner
 					state="warn"
-					title="Browser access is not allowed"
+					title={t('mcpPlayground.cors.title', 'Browser access is not allowed')}
 					action={
 						hybrid && cors?.fileOwned ? (
 							<ButtonLink to="/mcp/policies" hash="cors">
-								Configure CORS
+								{t('mcpPlayground.cors.configure', 'Configure CORS')}
 							</ButtonLink>
 						) : (
 							<Button
@@ -204,26 +218,35 @@ export function McpPlaygroundPage() {
 									});
 								}}
 							>
-								Apply CORS
+								{t('mcpPlayground.cors.apply', 'Apply CORS')}
 							</Button>
 						)
 					}
 				>
-					Add {currentOrigin()} to the MCP CORS policy and expose Mcp-Session-Id so this playground
-					can keep a browser session.
+					{t(
+						'mcpPlayground.cors.body',
+						'Add {origin} to the MCP CORS policy and expose Mcp-Session-Id so this playground can keep a browser session.',
+						{ origin: currentOrigin() }
+					)}
 				</StatusBanner>
 			) : null}
 			{targetsHidden ? (
-				<StatusBanner state="info" title="MCP servers are hidden">
-					Your access does not include viewing MCP servers.
+				<StatusBanner
+					state="info"
+					title={t('mcpPlayground.serversHidden.title', 'MCP servers are hidden')}
+				>
+					{t(
+						'mcpPlayground.serversHidden.body',
+						'Your access does not include viewing MCP servers.'
+					)}
 				</StatusBanner>
 			) : targets.length === 0 ? (
-				<StatusBanner state="warn" title="No MCP servers">
-					Create an MCP server before testing MCP traffic.
+				<StatusBanner state="warn" title={t('mcpPlayground.noServers.title', 'No MCP servers')}>
+					{t('mcpPlayground.noServers.body', 'Create an MCP server before testing MCP traffic.')}
 				</StatusBanner>
 			) : null}
 			{error ? (
-				<StatusBanner state="bad" title="MCP request failed">
+				<StatusBanner state="bad" title={t('mcpPlayground.requestFailed', 'MCP request failed')}>
 					{error}
 				</StatusBanner>
 			) : null}
@@ -231,9 +254,11 @@ export function McpPlaygroundPage() {
 				<Panel>
 					<div className="mcp-session-bar">
 						<div>
-							<span>Session</span>
+							<span>{t('mcpPlayground.session.label', 'Session')}</span>
 							<strong className="mono">
-								{initialized ? sessionId || 'initialized' : 'not initialized'}
+								{initialized
+									? sessionId || t('mcpPlayground.session.initialized', 'initialized')
+									: t('mcpPlayground.session.notInitialized', 'not initialized')}
 							</strong>
 						</div>
 						{initialized ? (
@@ -248,7 +273,7 @@ export function McpPlaygroundPage() {
 									setError(null);
 								}}
 							>
-								Reset
+								{t('mcpPlayground.session.reset', 'Reset')}
 							</Button>
 						) : (
 							<Button
@@ -258,15 +283,15 @@ export function McpPlaygroundPage() {
 								disabled={loading !== null || !baseUrl.trim()}
 								onClick={initialize}
 							>
-								Initialize
+								{t('mcpPlayground.session.initialize', 'Initialize')}
 							</Button>
 						)}
 					</div>
 
 					{endpoints.length > 1 ? (
-						<FieldGroup label="Endpoint">
+						<FieldGroup label={t('mcpPlayground.endpoint.label', 'Endpoint')}>
 							<Dropdown
-								ariaLabel="Endpoint"
+								ariaLabel={t('mcpPlayground.endpoint.label', 'Endpoint')}
 								value={selectedEndpoint?.endpoint ?? ''}
 								disabled={loading !== null}
 								options={endpoints.map(endpoint => ({
@@ -286,8 +311,8 @@ export function McpPlaygroundPage() {
 					) : null}
 
 					<details className="schema-details mcp-auth-details">
-						<summary>Authorization header</summary>
-						<Field label="Bearer token">
+						<summary>{t('mcpPlayground.auth.summary', 'Authorization header')}</summary>
+						<Field label={t('mcpPlayground.auth.bearerLabel', 'Bearer token')}>
 							<Input
 								value={bearerToken}
 								className="masked-secret-input"
@@ -300,16 +325,20 @@ export function McpPlaygroundPage() {
 								name="agw-mcp-playground-bearer-token"
 								spellCheck={false}
 								onChange={event => setBearerToken(event.target.value)}
-								placeholder="Optional token"
+								placeholder={t('mcpPlayground.auth.bearerPlaceholder', 'Optional token')}
 							/>
 						</Field>
 					</details>
 
-					<FieldGroup label="Tool">
+					<FieldGroup label={t('mcpPlayground.tool.label', 'Tool')}>
 						<Dropdown
-							ariaLabel="Tool"
+							ariaLabel={t('mcpPlayground.tool.label', 'Tool')}
 							value={toolName}
-							placeholder={initialized ? 'No tools returned' : 'Initialize first'}
+							placeholder={
+								initialized
+									? t('mcpPlayground.tool.noTools', 'No tools returned')
+									: t('mcpPlayground.tool.initializeFirst', 'Initialize first')
+							}
 							searchable
 							options={tools.map(tool => ({
 								value: tool.name,
@@ -326,14 +355,17 @@ export function McpPlaygroundPage() {
 					) : null}
 					{selectedTool?.inputSchema ? (
 						<details className="schema-details">
-							<summary>Input schema</summary>
+							<summary>{t('mcpPlayground.inputSchema', 'Input schema')}</summary>
 							<JsonBlock value={selectedTool.inputSchema} />
 						</details>
 					) : null}
 
 					{!selectedTool ? (
 						<div className="empty-inline">
-							Initialize the session and select a tool to configure arguments.
+							{t(
+								'mcpPlayground.noToolSelected',
+								'Initialize the session and select a tool to configure arguments.'
+							)}
 						</div>
 					) : selectedTool.inputSchema && schemaHasSimpleProperties(selectedTool.inputSchema) ? (
 						<ToolArgumentsForm
@@ -343,7 +375,7 @@ export function McpPlaygroundPage() {
 							onSubmit={callTool}
 						/>
 					) : (
-						<FieldGroup label="Arguments JSON">
+						<FieldGroup label={t('mcpPlayground.arguments.label', 'Arguments JSON')}>
 							<MiniMonacoEditor
 								language="json"
 								value={argumentsJson}
@@ -360,20 +392,23 @@ export function McpPlaygroundPage() {
 							disabled={loading !== null || !initialized || !baseUrl.trim() || !toolName.trim()}
 							onClick={callTool}
 						>
-							Call tool
+							{t('mcpPlayground.callTool', 'Call tool')}
 						</Button>
 					</div>
 				</Panel>
 				<Panel className="playground-response-panel">
 					<div className="section-heading">
-						<h3>Result</h3>
+						<h3>{t('mcpPlayground.result.title', 'Result')}</h3>
 					</div>
 					{result ? (
 						<McpResultView response={result} />
 					) : (
 						<EmptyState
-							title="No response yet"
-							description="Initialize or send a tool request to inspect MCP behavior."
+							title={t('mcpPlayground.result.emptyTitle', 'No response yet')}
+							description={t(
+								'mcpPlayground.result.emptyDescription',
+								'Initialize or send a tool request to inspect MCP behavior.'
+							)}
 						/>
 					)}
 				</Panel>
@@ -382,12 +417,12 @@ export function McpPlaygroundPage() {
 	);
 }
 
-function parseArguments(value: string) {
+function parseArguments(value: string, invalidMessage: string) {
 	const trimmed = value.trim();
 	if (!trimmed) return {};
 	const parsed = JSON.parse(trimmed) as unknown;
 	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-		throw new Error('Arguments must be a JSON object.');
+		throw new Error(invalidMessage);
 	}
 	return parsed;
 }
@@ -398,12 +433,17 @@ function ToolArgumentsForm(props: {
 	onChange: (values: Record<string, unknown>) => void;
 	onSubmit: () => void;
 }) {
+	const { t } = useI18n();
 	const schema = props.schema as JsonSchema;
 	const properties = schema.properties ?? {};
 	const required = new Set(schema.required ?? []);
 	const entries = Object.entries(properties);
 	if (entries.length === 0) {
-		return <div className="empty-inline">This tool does not declare arguments.</div>;
+		return (
+			<div className="empty-inline">
+				{t('mcpPlayground.toolArguments.noArguments', 'This tool does not declare arguments.')}
+			</div>
+		);
 	}
 	return (
 		<div className="tool-arguments-form">
@@ -568,6 +608,7 @@ function parseJsonDraft(value: string) {
 }
 
 function McpResultView(props: { response: McpResponse }) {
+	const { t } = useI18n();
 	const payload = responsePayload(props.response.body);
 	const result =
 		payload && typeof payload === 'object' ? (payload as { result?: unknown }).result : undefined;
@@ -590,19 +631,27 @@ function McpResultView(props: { response: McpResponse }) {
 		<div className="mcp-result-view">
 			<div className="mcp-result-status">
 				<Tag color={error || toolError ? 'error' : 'success'}>
-					{error ? 'error' : toolError ? 'tool error' : `HTTP ${props.response.status}`}
+					{error
+						? t('mcpPlayground.result.tagError', 'error')
+						: toolError
+							? t('mcpPlayground.result.tagToolError', 'tool error')
+							: `HTTP ${props.response.status}`}
 				</Tag>
 				{props.response.sessionId ? <span className="mono">{props.response.sessionId}</span> : null}
 			</div>
 
 			{error ? (
 				<div className="mcp-result-card">
-					<strong>Error</strong>
+					<strong>{t('mcpPlayground.result.errorCard', 'Error')}</strong>
 					<JsonBlock value={error} />
 				</div>
 			) : tools.length > 0 ? (
 				<div className="mcp-result-card">
-					<strong>{tools.length} tools discovered</strong>
+					<strong>
+						{t('mcpPlayground.result.toolsDiscovered', '{count} tools discovered', {
+							count: tools.length
+						})}
+					</strong>
 					<div className="mcp-tool-list">
 						{tools.map(tool => (
 							<div className="mcp-tool-row" key={tool.name}>
@@ -616,26 +665,34 @@ function McpResultView(props: { response: McpResponse }) {
 				</div>
 			) : content.length > 0 || structuredContent !== undefined ? (
 				<div className="mcp-result-card">
-					<strong>{toolError ? 'Tool error' : 'Tool output'}</strong>
+					<strong>
+						{toolError
+							? t('mcpPlayground.result.toolError', 'Tool error')
+							: t('mcpPlayground.result.toolOutput', 'Tool output')}
+					</strong>
 					{content.map((item, index) => (
 						<ContentBlock block={item} key={contentBlockKeys[index]} />
 					))}
 					{structuredContent !== undefined ? (
 						<details className="schema-details" open>
-							<summary>Structured content</summary>
+							<summary>{t('mcpPlayground.result.structuredContent', 'Structured content')}</summary>
 							<JsonBlock value={structuredContent} />
 						</details>
 					) : null}
 				</div>
 			) : (
 				<div className="mcp-result-card">
-					<strong>{toolError ? 'Tool error' : 'Response'}</strong>
+					<strong>
+						{toolError
+							? t('mcpPlayground.result.toolError', 'Tool error')
+							: t('mcpPlayground.result.response', 'Response')}
+					</strong>
 					<JsonBlock value={result ?? props.response.body} />
 				</div>
 			)}
 
 			<details className="schema-details">
-				<summary>Raw JSON</summary>
+				<summary>{t('mcpPlayground.result.rawJson', 'Raw JSON')}</summary>
 				<JsonBlock value={props.response} />
 			</details>
 		</div>
@@ -651,6 +708,7 @@ function contentBlockKey(item: unknown) {
 }
 
 function ContentBlock(props: { block: unknown }) {
+	const { t } = useI18n();
 	if (!props.block || typeof props.block !== 'object') return <JsonBlock value={props.block} />;
 	const block = props.block as {
 		type?: unknown;
@@ -667,14 +725,14 @@ function ContentBlock(props: { block: unknown }) {
 			<img
 				className="mcp-image-output"
 				src={`data:${mimeType};base64,${block.data}`}
-				alt="MCP tool output"
+				alt={t('mcpPlayground.contentBlock.imageAlt', 'MCP tool output')}
 			/>
 		);
 	}
 	if (block.type === 'resource') {
 		return (
 			<details className="schema-details" open>
-				<summary>Resource</summary>
+				<summary>{t('mcpPlayground.contentBlock.resource', 'Resource')}</summary>
 				<JsonBlock value={props.block} />
 			</details>
 		);

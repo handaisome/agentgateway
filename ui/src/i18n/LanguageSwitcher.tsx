@@ -17,13 +17,16 @@ export function LanguageSwitcher() {
 	}));
 	const label = t('lang.switch', 'Switch language');
 	return (
-		<Dropdown
-			trigger={['click']}
-			menu={{ items, onClick: ({ key }) => setLang(key as Lang), selectedKeys: [lang] }}
-		>
-			<Tooltip content={label}>
+		// Tooltip must wrap Dropdown, not the reverse: Dropdown clones its direct
+		// child to attach the click handler, and our Tooltip wrapper does not
+		// forward injected props (onClick/ref) down to the button.
+		<Tooltip content={label}>
+			<Dropdown
+				trigger={['click']}
+				menu={{ items, onClick: ({ key }) => setLang(key as Lang), selectedKeys: [lang] }}
+			>
 				<Button aria-label={label} icon={<Globe size={18} />} />
-			</Tooltip>
-		</Dropdown>
+			</Dropdown>
+		</Tooltip>
 	);
 }

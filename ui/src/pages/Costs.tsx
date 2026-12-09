@@ -17,6 +17,7 @@ import {
 	useUpdateConfig,
 	useUpsertConfigResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 
 type CustomCostRow = {
 	provider: string;
@@ -29,24 +30,61 @@ type CustomCostRow = {
 
 const CUSTOM_COST_COLUMNS: Array<{
 	title: string;
+	titleKey: string;
 	field: keyof CustomCostRow;
 	placeholder: string;
 	rate?: boolean;
 }> = [
-	{ title: 'Provider', field: 'provider', placeholder: 'openai' },
-	{ title: 'Model', field: 'model', placeholder: 'gpt-5-mini' },
-	{ title: 'Input', field: 'input', placeholder: '0.25', rate: true },
-	{ title: 'Output', field: 'output', placeholder: '2.00', rate: true },
-	{ title: 'Cache read', field: 'cacheRead', placeholder: '0.025', rate: true },
-	{ title: 'Cache write', field: 'cacheWrite', placeholder: '0.30', rate: true }
+	{
+		title: 'Provider',
+		titleKey: 'costs.custom.column.provider',
+		field: 'provider',
+		placeholder: 'openai'
+	},
+	{
+		title: 'Model',
+		titleKey: 'costs.custom.column.model',
+		field: 'model',
+		placeholder: 'gpt-5-mini'
+	},
+	{
+		title: 'Input',
+		titleKey: 'costs.custom.column.input',
+		field: 'input',
+		placeholder: '0.25',
+		rate: true
+	},
+	{
+		title: 'Output',
+		titleKey: 'costs.custom.column.output',
+		field: 'output',
+		placeholder: '2.00',
+		rate: true
+	},
+	{
+		title: 'Cache read',
+		titleKey: 'costs.custom.column.cacheRead',
+		field: 'cacheRead',
+		placeholder: '0.025',
+		rate: true
+	},
+	{
+		title: 'Cache write',
+		titleKey: 'costs.custom.column.cacheWrite',
+		field: 'cacheWrite',
+		placeholder: '0.30',
+		rate: true
+	}
 ];
 
 type DisplayCostSource = CostCatalogSource & {
 	storage: 'Database' | 'File';
 	label: string;
+	labelKey?: string;
 };
 
 export function CostsPage() {
+	const { t } = useI18n();
 	const runtime = useRuntimeInfo();
 	const hybrid = runtime.data?.ui.configStoreMode === 'hybrid';
 	const rawConfig = useRawGatewayConfig();
@@ -108,10 +146,21 @@ export function CostsPage() {
 			const refreshed = await refreshBaseCostsAndConfigure(updateConfig);
 			if (hybrid) await catalogQuery.refetch();
 			setMessage(
-				`Base cost catalog refreshed: ${formatNumber(refreshed.models)} models from ${formatNumber(refreshed.providers)} providers.`
+				t(
+					'costs.page.refreshed',
+					'Base cost catalog refreshed: {models} models from {providers} providers.',
+					{
+						models: formatNumber(refreshed.models),
+						providers: formatNumber(refreshed.providers)
+					}
+				)
 			);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : 'Failed to refresh base cost catalog');
+			setError(
+				err instanceof Error
+					? err.message
+					: t('costs.page.refreshError', 'Failed to refresh base cost catalog')
+			);
 		} finally {
 			setRefreshing(false);
 		}
@@ -120,33 +169,52 @@ export function CostsPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="LLM Costs"
-				description="Manage model cost catalogs used for analytics and request cost attribution."
+				title={t('costs.page.title', 'LLM Costs')}
+				description={t(
+					'costs.page.description',
+					'Manage model cost catalogs used for analytics and request cost attribution.'
+				)}
 				actions={
 					<ConfigSaveButton
 						disabled={refreshing || saving}
 						allowHybridWrite={!baseFile}
-						hybridFileWriteMessage={`Base costs are stored in ${baseFile}. File writes are disabled in hybrid mode.`}
+						hybridFileWriteMessage={t(
+							'costs.page.hybridWriteMessage',
+							'Base costs are stored in {file}. File writes are disabled in hybrid mode.',
+							{ file: baseFile ?? '' }
+						)}
 						onClick={() => void refreshCosts()}
 					>
 						<RefreshCw size={16} />
-						Refresh base costs
+						{t('costs.page.refresh', 'Refresh base costs')}
 					</ConfigSaveButton>
 				}
 			/>
 			{configDataLoading ? (
-				<StatusBanner state="loading" title="Loading cost configuration" />
+				<StatusBanner
+					state="loading"
+					title={t('costs.page.loading', 'Loading cost configuration')}
+				/>
 			) : configDataError ? (
-				<StatusBanner state="bad" title="Configuration API unavailable">
+				<StatusBanner
+					state="bad"
+					title={t('costs.page.configUnavailable', 'Configuration API unavailable')}
+				>
 					{configDataError.message}
 				</StatusBanner>
 			) : catalogQuery.forbidden ? (
-				<StatusBanner state="warn" title="Database catalog is hidden">
-					Your access does not include viewing the database cost catalog.
+				<StatusBanner
+					state="warn"
+					title={t('costs.page.catalogHiddenTitle', 'Database catalog is hidden')}
+				>
+					{t(
+						'costs.page.catalogHiddenBody',
+						'Your access does not include viewing the database cost catalog.'
+					)}
 				</StatusBanner>
 			) : null}
 			{error ? (
-				<StatusBanner state="bad" title="Cost refresh failed">
+				<StatusBanner state="bad" title={t('costs.page.refreshFailed', 'Cost refresh failed')}>
 					{error}
 				</StatusBanner>
 			) : null}
@@ -154,10 +222,12 @@ export function CostsPage() {
 			<Panel>
 				<div className="editor-title">
 					<div>
-						<h3>Catalog sources</h3>
+						<h3>{t('costs.sources.title', 'Catalog sources')}</h3>
 						<p>
-							Sources are merged in order. Database sources load first, and later file sources
-							override them.
+							{t(
+								'costs.sources.description',
+								'Sources are merged in order. Database sources load first, and later file sources override them.'
+							)}
 						</p>
 					</div>
 				</div>
@@ -169,31 +239,49 @@ export function CostsPage() {
 						dataSource={sources.map((source, key) => ({ ...source, key }))}
 						columns={[
 							{
-								title: 'Storage',
+								title: t('costs.sources.storage', 'Storage'),
 								key: 'storage',
-								render: (_, source) => <Tag>{source.storage}</Tag>
+								render: (_, source) => (
+									<Tag>
+										{source.storage === 'Database'
+											? t('costs.sources.storageDatabase', 'Database')
+											: t('costs.sources.storageFile', 'File')}
+									</Tag>
+								)
 							},
 							{
-								title: 'Source',
+								title: t('costs.sources.source', 'Source'),
 								key: 'source',
-								render: (_, source) => <code>{source.label}</code>
+								render: (_, source) => (
+									<code>{source.labelKey ? t(source.labelKey, source.label) : source.label}</code>
+								)
 							},
-							{ title: 'Type', key: 'type', render: (_, source) => sourceType(source) }
+							{
+								title: t('costs.sources.type', 'Type'),
+								key: 'type',
+								render: (_, source) => sourceType(source, t)
+							}
 						]}
 					/>
 				) : !customCostsUnavailable ? (
 					<EmptyState
-						title="Using the embedded cost catalog"
-						description="Agentgateway includes a built-in catalog of model pricing. Refresh the base catalog to get the latest pricing data."
+						title={t('costs.sources.emptyTitle', 'Using the embedded cost catalog')}
+						description={t(
+							'costs.sources.emptyDescription',
+							'Agentgateway includes a built-in catalog of model pricing. Refresh the base catalog to get the latest pricing data.'
+						)}
 					/>
 				) : null}
 			</Panel>
 			<Panel>
 				<div className="editor-title">
 					<div>
-						<h3>Custom costs</h3>
+						<h3>{t('costs.custom.title', 'Custom costs')}</h3>
 						<p>
-							Inline overrides stored in this gateway configuration. Values are USD per 1M tokens.
+							{t(
+								'costs.custom.description',
+								'Inline overrides stored in this gateway configuration. Values are USD per 1M tokens.'
+							)}
 						</p>
 					</div>
 					<div className="button-row compact">
@@ -207,7 +295,7 @@ export function CostsPage() {
 										setEditingCustom(false);
 									}}
 								>
-									Cancel
+									{t('costs.custom.cancel', 'Cancel')}
 								</Button>
 								<Button
 									type="primary"
@@ -215,18 +303,18 @@ export function CostsPage() {
 									disabled={customCostsUnavailable || refreshing}
 									onClick={() => void saveCustomCosts()}
 								>
-									Save
+									{t('costs.custom.save', 'Save')}
 								</Button>
 							</>
 						) : (
 							<Button disabled={customCostsUnavailable} onClick={() => setEditingCustom(true)}>
-								Edit
+								{t('costs.custom.edit', 'Edit')}
 							</Button>
 						)}
 					</div>
 				</div>
 				{customError ? (
-					<StatusBanner state="bad" title="Invalid custom costs">
+					<StatusBanner state="bad" title={t('costs.custom.invalid', 'Invalid custom costs')}>
 						{customError}
 					</StatusBanner>
 				) : null}
@@ -235,42 +323,45 @@ export function CostsPage() {
 					pagination={false}
 					rowKey="key"
 					scroll={{ x: 920 }}
-					locale={{ emptyText: 'No custom costs.' }}
+					locale={{ emptyText: t('costs.custom.empty', 'No custom costs.') }}
 					dataSource={(editingCustom ? customDraft : customRows).map((row, key) => ({
 						...row,
 						key
 					}))}
 					columns={[
-						...CUSTOM_COST_COLUMNS.map(column => ({
-							title: column.title,
-							key: column.field,
-							render: (_: unknown, row: CustomCostRow & { key: number }) =>
-								editingCustom ? (
-									<Input
-										aria-label={column.title}
-										className={column.rate ? 'cost-rate-input' : undefined}
-										value={row[column.field]}
-										placeholder={column.placeholder}
-										onChange={event =>
-											patchCustomRow(row.key, { [column.field]: event.target.value })
-										}
-									/>
-								) : column.rate ? (
-									displayRate(row[column.field])
-								) : (
-									row[column.field]
-								)
-						})),
+						...CUSTOM_COST_COLUMNS.map(column => {
+							const columnTitle = t(column.titleKey, column.title);
+							return {
+								title: columnTitle,
+								key: column.field,
+								render: (_: unknown, row: CustomCostRow & { key: number }) =>
+									editingCustom ? (
+										<Input
+											aria-label={columnTitle}
+											className={column.rate ? 'cost-rate-input' : undefined}
+											value={row[column.field]}
+											placeholder={column.placeholder}
+											onChange={event =>
+												patchCustomRow(row.key, { [column.field]: event.target.value })
+											}
+										/>
+									) : column.rate ? (
+										displayRate(row[column.field])
+									) : (
+										row[column.field]
+									)
+							};
+						}),
 						...(editingCustom
 							? [
 									{
 										key: 'actions',
-										onHeaderCell: () => ({ 'aria-label': 'Actions' }),
+										onHeaderCell: () => ({ 'aria-label': t('costs.custom.actions', 'Actions') }),
 										width: 56,
 										render: (_: unknown, row: CustomCostRow & { key: number }) => (
 											<Button
 												danger
-												aria-label="Remove custom cost"
+												aria-label={t('costs.custom.removeRow', 'Remove custom cost')}
 												icon={<Trash2 size={15} />}
 												onClick={() =>
 													setCustomDraft(current =>
@@ -290,7 +381,7 @@ export function CostsPage() {
 							icon={<Plus size={16} />}
 							onClick={() => setCustomDraft(current => [...current, emptyCustomCostRow()])}
 						>
-							Add model cost
+							{t('costs.custom.addRow', 'Add model cost')}
 						</Button>
 					</div>
 				) : null}
@@ -306,7 +397,7 @@ export function CostsPage() {
 
 	async function saveCustomCosts() {
 		setCustomError(null);
-		const validationError = validateCustomRows(customDraft);
+		const validationError = validateCustomRows(customDraft, t);
 		if (validationError) {
 			setCustomError(validationError);
 			return;
@@ -321,7 +412,11 @@ export function CostsPage() {
 			});
 			setEditingCustom(false);
 		} catch (err) {
-			setCustomError(err instanceof Error ? err.message : 'Failed to save custom costs');
+			setCustomError(
+				err instanceof Error
+					? err.message
+					: t('costs.custom.saveFailed', 'Failed to save custom costs')
+			);
 		}
 	}
 }
@@ -332,37 +427,42 @@ function databaseCostSources(catalog: { base?: unknown; custom?: unknown }): Dis
 		sources.push({
 			inline: catalog.base,
 			storage: 'Database',
-			label: 'Base catalog'
+			label: 'Base catalog',
+			labelKey: 'costs.sources.baseCatalog'
 		});
 	}
 	if (catalog.custom !== undefined) {
 		sources.push({
 			inline: catalog.custom,
 			storage: 'Database',
-			label: 'Custom overrides'
+			label: 'Custom overrides',
+			labelKey: 'costs.sources.customOverrides'
 		});
 	}
 	return sources;
 }
 
 function fileCostSource(source: CostCatalogSource): DisplayCostSource {
+	if (source.file) return { ...source, storage: 'File', label: source.file };
+	if ('inline' in source)
+		return {
+			...source,
+			storage: 'File',
+			label: 'Custom inline overlay',
+			labelKey: 'costs.sources.inlineOverlay'
+		};
 	return {
 		...source,
 		storage: 'File',
-		label: sourceLabel(source)
+		label: 'Unknown source',
+		labelKey: 'costs.sources.unknownSource'
 	};
 }
 
-function sourceType(source: CostCatalogSource) {
-	if (source.file) return 'File';
-	if ('inline' in source) return 'Inline';
-	return 'Unknown';
-}
-
-function sourceLabel(source: CostCatalogSource) {
-	if (source.file) return source.file;
-	if ('inline' in source) return 'Custom inline overlay';
-	return 'Unknown source';
+function sourceType(source: CostCatalogSource, t: ReturnType<typeof useI18n>['t']) {
+	if (source.file) return t('costs.sources.typeFile', 'File');
+	if ('inline' in source) return t('costs.sources.typeInline', 'Inline');
+	return t('costs.sources.typeUnknown', 'Unknown');
 }
 
 function emptyCustomCostRow(): CustomCostRow {
@@ -429,19 +529,29 @@ function cleanRates(rates: Record<string, string>) {
 	);
 }
 
-function validateCustomRows(rows: CustomCostRow[]) {
+function validateCustomRows(rows: CustomCostRow[], t: ReturnType<typeof useI18n>['t']) {
 	for (const row of rows) {
 		const hasAny = Object.values(row).some(value => value.trim());
 		if (!hasAny) continue;
-		if (!row.provider.trim()) return 'Provider is required for every custom cost row.';
-		if (!row.model.trim()) return 'Model is required for every custom cost row.';
+		if (!row.provider.trim())
+			return t('costs.custom.providerRequired', 'Provider is required for every custom cost row.');
+		if (!row.model.trim())
+			return t('costs.custom.modelRequired', 'Model is required for every custom cost row.');
 		const rates = [row.input, row.output, row.cacheRead, row.cacheWrite].filter(value =>
 			value.trim()
 		);
-		if (!rates.length) return `${row.provider}/${row.model} needs at least one rate.`;
+		if (!rates.length)
+			return t('costs.custom.needsRate', '{provider}/{model} needs at least one rate.', {
+				provider: row.provider,
+				model: row.model
+			});
 		for (const rate of rates) {
 			if (!/^\d+(\.\d{1,6})?$/.test(rate.trim()))
-				return `Invalid rate "${rate}". Use a non-negative decimal with up to 6 decimal places.`;
+				return t(
+					'costs.custom.invalidRate',
+					'Invalid rate "{rate}". Use a non-negative decimal with up to 6 decimal places.',
+					{ rate: rate.trim() }
+				);
 		}
 	}
 	return null;

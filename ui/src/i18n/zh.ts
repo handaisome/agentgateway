@@ -6,8 +6,19 @@
  * migrated incrementally: any key missing here simply falls back to English.
  *
  * `{name}` placeholders are interpolated via `t(key, fallback, vars)`.
+ *
+ * Per-area dictionaries live in `src/i18n/dict/` and are merged below; keep
+ * keys globally unique across all files (verified by the integration check).
  */
-export const zh: Record<string, string> = {
+import { guardrailsZh } from '@/i18n/dict/guardrails';
+import { keysZh } from '@/i18n/dict/keys';
+import { logsZh } from '@/i18n/dict/logs';
+import { modelsZh } from '@/i18n/dict/models';
+import { playgroundZh } from '@/i18n/dict/playground';
+import { trafficNetZh } from '@/i18n/dict/trafficNet';
+import { trafficRoutesZh } from '@/i18n/dict/trafficRoutes';
+
+const base: Record<string, string> = {
 	// Language switcher
 	'lang.switch': '切换语言',
 
@@ -132,4 +143,15 @@ export const zh: Record<string, string> = {
 	// Common
 	'common.continue': '继续',
 	'common.settings': '设置'
+};
+
+export const zh: Record<string, string> = {
+	...base,
+	...modelsZh,
+	...trafficRoutesZh,
+	...guardrailsZh,
+	...keysZh,
+	...trafficNetZh,
+	...logsZh,
+	...playgroundZh
 };

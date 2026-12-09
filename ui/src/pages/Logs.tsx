@@ -70,6 +70,7 @@ import {
 import { contentKeys } from '@/contentKeys';
 import { queryParam, useStickyQueryParam } from '@/drawerRouteState';
 import { useConfigResourcesByKind, useRawGatewayConfig, useUpdateConfig } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { llmModelOptions } from '@/llmModelOptions';
 import {
 	ANALYTICS_DIMENSIONS,
@@ -98,6 +99,7 @@ import type {
 } from '@/types';
 
 export function LogsPage() {
+	const { t } = useI18n();
 	const navigate = useNavigate({ from: '/llm/logs' });
 	const modelQuery = useConfigResourcesByKind('llm.model');
 	const virtualModelQuery = useConfigResourcesByKind('llm.virtualModel');
@@ -173,11 +175,13 @@ export function LogsPage() {
 			setResponse(logs);
 		} catch (err) {
 			if (loadSeq !== loadSeqRef.current) return;
-			setError(err instanceof Error ? err.message : 'Failed to load logs');
+			setError(
+				err instanceof Error ? err.message : t('logs.page.loadFailed', 'Failed to load logs')
+			);
 		} finally {
 			if (loadSeq === loadSeqRef.current) setLoading(false);
 		}
-	}, [filters]);
+	}, [filters, t]);
 
 	useEffect(() => {
 		void load();
@@ -231,11 +235,13 @@ export function LogsPage() {
 				}
 			} catch (err) {
 				if (!controller.signal.aborted)
-					setError(err instanceof Error ? err.message : 'Log stream failed');
+					setError(
+						err instanceof Error ? err.message : t('logs.page.streamFailed', 'Log stream failed')
+					);
 			}
 		})();
 		return () => controller.abort();
-	}, [stream, filters]);
+	}, [stream, filters, t]);
 
 	useEffect(() => {
 		function syncLinkedLogId() {
@@ -290,12 +296,16 @@ export function LogsPage() {
 				setExpanded(nextLog);
 			} catch (err) {
 				if (detailSeq !== detailSeqRef.current) return;
-				setError(err instanceof Error ? err.message : 'Failed to load log detail');
+				setError(
+					err instanceof Error
+						? err.message
+						: t('logs.page.loadDetailFailed', 'Failed to load log detail')
+				);
 			} finally {
 				if (detailSeq === detailSeqRef.current) stopDeferredExpandedLoading();
 			}
 		},
-		[startDeferredExpandedLoading, stopDeferredExpandedLoading]
+		[startDeferredExpandedLoading, stopDeferredExpandedLoading, t]
 	);
 
 	useEffect(() => {
@@ -325,37 +335,46 @@ export function LogsPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Logs"
-				description="Inspect recent LLM calls and request/response payloads."
+				title={t('logs.page.title', 'Logs')}
+				description={t(
+					'logs.page.description',
+					'Inspect recent LLM calls and request/response payloads.'
+				)}
 				actions={
 					<div className="button-row">
 						<Button icon={<Settings size={16} />} onClick={() => setSettings('logs')}>
-							Settings
+							{t('logs.page.settings', 'Settings')}
 						</Button>
 						<Button
 							icon={<RefreshCw size={16} className={loading ? 'spin' : undefined} />}
 							disabled={loading}
 							onClick={load}
 						>
-							Refresh
+							{t('logs.page.refresh', 'Refresh')}
 						</Button>
 					</div>
 				}
 			/>
 			{configDataLoading ? (
-				<StatusBanner state="loading" title="Loading LLM configuration" />
+				<StatusBanner
+					state="loading"
+					title={t('logs.page.loadingConfig', 'Loading LLM configuration')}
+				/>
 			) : configDataError ? (
-				<StatusBanner state="bad" title="Configuration API unavailable">
+				<StatusBanner
+					state="bad"
+					title={t('logs.page.configApiUnavailable', 'Configuration API unavailable')}
+				>
 					{configDataError.message}
 				</StatusBanner>
 			) : null}
 			{error ? (
-				<StatusBanner state="bad" title="Logs API error">
+				<StatusBanner state="bad" title={t('logs.page.apiError', 'Logs API error')}>
 					{error}
 				</StatusBanner>
 			) : null}
 			{updateConfig.isError ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('logs.shared.saveFailed', 'Save failed')}>
 					{updateConfig.error.message}
 				</StatusBanner>
 			) : null}
@@ -363,19 +382,21 @@ export function LogsPage() {
 				<div className="logs-filter-bar">
 					{ANALYTICS_DIMENSIONS.map(meta => {
 						const dimension = meta.value;
+						const dimensionLabel = analyticsDimensionLabel(t, dimension);
+						const dimensionFilter = analyticsDimensionFilterLabel(t, dimension);
 						return (
 							<MultiCheckboxDropdown
 								kind="filter"
 								key={dimension}
-								label={meta.filterLabel}
+								label={dimensionFilter}
 								options={filterOptionMap[dimension].map(value => ({
 									value,
 									label: value
 								}))}
 								values={logFilters[dimension]}
-								placeholder={`All ${meta.filterLabel.toLowerCase()}`}
-								allLabel={`All ${meta.filterLabel.toLowerCase()}`}
-								searchLabel={`Search ${meta.label.toLowerCase()}`}
+								placeholder={t('logs.page.filterAll', 'All {name}', { name: dimensionFilter })}
+								allLabel={t('logs.page.filterAll', 'All {name}', { name: dimensionFilter })}
+								searchLabel={t('logs.page.filterSearch', 'Search {name}', { name: dimensionLabel })}
 								onChange={values =>
 									setLogFilters(current => withAnalyticsFilter(current, dimension, values))
 								}
@@ -384,19 +405,19 @@ export function LogsPage() {
 					})}
 					<MultiCheckboxDropdown
 						kind="filter"
-						label="HTTP status"
+						label={t('logs.page.httpStatus', 'HTTP status')}
 						options={[
-							{ value: '200', label: '200 OK' },
-							{ value: '400', label: '400 Bad request' },
-							{ value: '401', label: '401 Unauthorized' },
-							{ value: '403', label: '403 Forbidden' },
-							{ value: '404', label: '404 Not found' },
-							{ value: '429', label: '429 Rate limited' },
-							{ value: '500', label: '500 Server error' }
+							{ value: '200', label: t('logs.page.status200', '200 OK') },
+							{ value: '400', label: t('logs.page.status400', '400 Bad request') },
+							{ value: '401', label: t('logs.page.status401', '401 Unauthorized') },
+							{ value: '403', label: t('logs.page.status403', '403 Forbidden') },
+							{ value: '404', label: t('logs.page.status404', '404 Not found') },
+							{ value: '429', label: t('logs.page.status429', '429 Rate limited') },
+							{ value: '500', label: t('logs.page.status500', '500 Server error') }
 						]}
 						values={status ? [status] : []}
-						placeholder="Any status"
-						allLabel="Any status"
+						placeholder={t('logs.page.anyStatus', 'Any status')}
+						allLabel={t('logs.page.anyStatus', 'Any status')}
 						onChange={values => setStatus(values.at(-1) ?? '')}
 					/>
 					<Checkbox
@@ -404,7 +425,7 @@ export function LogsPage() {
 						checked={stream}
 						onChange={event => setStream(event.target.checked)}
 					>
-						Stream
+						{t('logs.page.stream', 'Stream')}
 					</Checkbox>
 					{hasAnalyticsFilters(logFilters) || status ? (
 						<Button
@@ -415,7 +436,7 @@ export function LogsPage() {
 								setStatus('');
 							}}
 						>
-							Clear filters
+							{t('logs.page.clearFilters', 'Clear filters')}
 						</Button>
 					) : null}
 				</div>
@@ -424,9 +445,15 @@ export function LogsPage() {
 			<Panel className="logs-results-panel">
 				{visibleLogs.length === 0 ? (
 					<EmptyState
-						title={loading ? 'Loading logs' : 'No log entries'}
+						title={
+							loading
+								? t('logs.page.loadingLogs', 'Loading logs')
+								: t('logs.page.noLogEntries', 'No log entries')
+						}
 						description={
-							loading ? 'Fetching recent LLM calls.' : 'No LLM calls match the current filters.'
+							loading
+								? t('logs.page.fetchingCalls', 'Fetching recent LLM calls.')
+								: t('logs.page.noMatchingCalls', 'No LLM calls match the current filters.')
 						}
 					/>
 				) : (
@@ -438,7 +465,7 @@ export function LogsPage() {
 						pagination={false}
 						scroll={{ x: 860 }}
 						dataSource={visibleLogs}
-						columns={[...LOG_COLUMNS, Table.EXPAND_COLUMN]}
+						columns={[...logColumns(t), Table.EXPAND_COLUMN]}
 						rowClassName={entry =>
 							`log-row${expandedId === entry.id ? ' expanded' : ''}${logStatusBad(entry) ? ' bad' : ''}`
 						}
@@ -451,7 +478,11 @@ export function LogsPage() {
 									type="text"
 									size="small"
 									aria-expanded={open}
-									aria-label={open ? 'Collapse log' : 'Expand log'}
+									aria-label={
+										open
+											? t('logs.page.collapseLog', 'Collapse log')
+											: t('logs.page.expandLog', 'Expand log')
+									}
 									icon={<ChevronDown className="log-call-chevron" size={16} />}
 									onClick={event => {
 										event.stopPropagation();
@@ -464,7 +495,10 @@ export function LogsPage() {
 								entry.id !== expandedId ? null : (
 									<div className="expanded-log">
 										{expandedLoading ? (
-											<StatusBanner state="loading" title="Loading log payload" />
+											<StatusBanner
+												state="loading"
+												title={t('logs.page.loadingPayload', 'Loading log payload')}
+											/>
 										) : null}
 										<LogDetailView
 											entry={expanded ?? entry}
@@ -475,7 +509,11 @@ export function LogsPage() {
 								)
 						}}
 						footer={() =>
-							loading ? 'Refreshing...' : `Showing ${formatNumber(visibleLogs.length)} recent calls`
+							loading
+								? t('logs.page.refreshing', 'Refreshing...')
+								: t('logs.page.recentCalls', 'Showing {count} recent calls', {
+										count: formatNumber(visibleLogs.length)
+									})
 						}
 					/>
 				)}
@@ -515,6 +553,7 @@ function LogsSettingsDrawer(props: {
 	onClose: () => void;
 	onSave: (values: { enabled: boolean; attributes: { user: string; group: string } }) => void;
 }) {
+	const { t } = useI18n();
 	const [enabled, setEnabled] = useState(props.enabled);
 	const [userExpression, setUserExpression] = useState(props.attributes.user);
 	const [groupExpression, setGroupExpression] = useState(props.attributes.group);
@@ -533,15 +572,15 @@ function LogsSettingsDrawer(props: {
 	};
 	return (
 		<Drawer
-			title="Log settings"
+			title={t('logs.settings.title', 'Log settings')}
 			onClose={props.onClose}
 			dirty={dirty}
 			saving={props.saving}
 			footer={requestClose => (
 				<ConfigDiffSaveActions
 					config={props.config}
-					diffTitle="Log settings config diff"
-					saveLabel="Save settings"
+					diffTitle={t('logs.settings.configDiff', 'Log settings config diff')}
+					saveLabel={t('logs.settings.saveSettings', 'Save settings')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={() => props.onSave(values)}
@@ -558,10 +597,14 @@ function LogsSettingsDrawer(props: {
 				onChange={event => setEnabled(event.target.checked)}
 			>
 				<span className="log-prompt-option-text">
-					<strong>Include prompts and completions in logs</strong>
+					<strong>
+						{t('logs.settings.includePrompts', 'Include prompts and completions in logs')}
+					</strong>
 					<small>
-						Stores prompt and completion content in the database payload. Metadata, usage, timing,
-						and cost are always logged.
+						{t(
+							'logs.settings.includePromptsHint',
+							'Stores prompt and completion content in the database payload. Metadata, usage, timing, and cost are always logged.'
+						)}
 					</small>
 				</span>
 			</Checkbox>
@@ -571,17 +614,22 @@ function LogsSettingsDrawer(props: {
 						<User size={16} />
 					</span>
 					<div>
-						<h4>Request log identity</h4>
+						<h4>{t('logs.settings.identityTitle', 'Request log identity')}</h4>
 						<p>
-							Optional CEL expressions for populating user and group attributes in database logs. If
-							not set a default will be used.
+							{t(
+								'logs.settings.identityHint',
+								'Optional CEL expressions for populating user and group attributes in database logs. If not set a default will be used.'
+							)}
 						</p>
 					</div>
 				</div>
 				<div className="policy-form-section-body">
 					<FieldGroup
-						label="User attribute"
-						tooltip="CEL expression used to populate the agentgateway.user request log attribute."
+						label={t('logs.settings.userAttribute', 'User attribute')}
+						tooltip={t(
+							'logs.settings.userAttributeTooltip',
+							'CEL expression used to populate the agentgateway.user request log attribute.'
+						)}
 					>
 						<MiniMonacoEditor
 							className="micro"
@@ -592,8 +640,11 @@ function LogsSettingsDrawer(props: {
 						/>
 					</FieldGroup>
 					<FieldGroup
-						label="Group attribute"
-						tooltip="CEL expression used to populate the agentgateway.group request log attribute."
+						label={t('logs.settings.groupAttribute', 'Group attribute')}
+						tooltip={t(
+							'logs.settings.groupAttributeTooltip',
+							'CEL expression used to populate the agentgateway.group request log attribute.'
+						)}
 					>
 						<MiniMonacoEditor
 							className="micro"
@@ -606,12 +657,46 @@ function LogsSettingsDrawer(props: {
 				</div>
 			</section>
 			{props.saveError ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('logs.shared.saveFailed', 'Save failed')}>
 					{props.saveError}
 				</StatusBanner>
 			) : null}
 		</Drawer>
 	);
+}
+
+type Translate = ReturnType<typeof useI18n>['t'];
+
+// i18n keys for each analytics dimension label/filter label (shared by both pages).
+const ANALYTICS_DIMENSION_LABEL_KEYS: Record<
+	AnalyticsDimension,
+	{ label: string; filter: string }
+> = {
+	model: { label: 'analytics.shared.dimension.model', filter: 'analytics.shared.dimension.models' },
+	user: { label: 'analytics.shared.dimension.user', filter: 'analytics.shared.dimension.users' },
+	group: { label: 'analytics.shared.dimension.group', filter: 'analytics.shared.dimension.groups' },
+	provider: {
+		label: 'analytics.shared.dimension.provider',
+		filter: 'analytics.shared.dimension.providers'
+	},
+	userAgent: {
+		label: 'analytics.shared.dimension.userAgent',
+		filter: 'analytics.shared.dimension.userAgents'
+	}
+};
+
+function analyticsDimensionMeta(dimension: AnalyticsDimension) {
+	return ANALYTICS_DIMENSIONS.find(item => item.value === dimension);
+}
+
+function analyticsDimensionLabel(t: Translate, dimension: AnalyticsDimension) {
+	const meta = analyticsDimensionMeta(dimension);
+	return t(ANALYTICS_DIMENSION_LABEL_KEYS[dimension].label, meta?.label ?? dimension);
+}
+
+function analyticsDimensionFilterLabel(t: Translate, dimension: AnalyticsDimension) {
+	const meta = analyticsDimensionMeta(dimension);
+	return t(ANALYTICS_DIMENSION_LABEL_KEYS[dimension].filter, meta?.filterLabel ?? dimension);
 }
 
 function withAnalyticsFilter(
@@ -727,6 +812,7 @@ function uniqueAnalyticsDimensions(values: AnalyticsDimension[]) {
 }
 
 export function AnalyticsPage() {
+	const { t } = useI18n();
 	const initialUrlState = useMemo(readAnalyticsUrlState, []);
 	const [timeRange, setTimeRange] = useState<LogTimeRange>(initialUrlState.timeRange);
 	const [groupBy, setGroupBy] = useState<AnalyticsDimension[]>(initialUrlState.groupBy);
@@ -805,11 +891,15 @@ export function AnalyticsPage() {
 			);
 		} catch (err) {
 			if (loadSeq !== loadSeqRef.current) return;
-			setError(err instanceof Error ? err.message : 'Failed to load analytics');
+			setError(
+				err instanceof Error
+					? err.message
+					: t('analytics.page.loadFailed', 'Failed to load analytics')
+			);
 		} finally {
 			if (loadSeq === loadSeqRef.current) setLoading(false);
 		}
-	}, [timeRange, selectedGroupBy, filters]);
+	}, [timeRange, selectedGroupBy, filters, t]);
 
 	useEffect(() => {
 		void load();
@@ -850,8 +940,11 @@ export function AnalyticsPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Analytics"
-				description="Analyze LLM traffic by model, user, and provider."
+				title={t('analytics.page.title', 'Analytics')}
+				description={t(
+					'analytics.page.description',
+					'Analyze LLM traffic by model, user, and provider.'
+				)}
 				actions={
 					<div className="button-row">
 						<AnalyticsExportDropdown
@@ -864,7 +957,7 @@ export function AnalyticsPage() {
 				}
 			/>
 			{error ? (
-				<StatusBanner state="bad" title="Analytics API error">
+				<StatusBanner state="bad" title={t('analytics.page.apiError', 'Analytics API error')}>
 					{error}
 				</StatusBanner>
 			) : null}
@@ -873,45 +966,51 @@ export function AnalyticsPage() {
 					<div className="analytics-controls-left">
 						<MultiCheckboxDropdown
 							kind="group"
-							label="Group by"
+							label={t('analytics.page.groupBy', 'Group by')}
 							options={ANALYTICS_DIMENSIONS.map(dimension => ({
 								value: dimension.value,
-								label: dimension.label
+								label: analyticsDimensionLabel(t, dimension.value)
 							}))}
 							values={selectedGroupBy}
-							placeholder="Total"
-							allLabel="Total"
+							placeholder={t('analytics.page.total', 'Total')}
+							allLabel={t('analytics.page.total', 'Total')}
 							onChange={updateGroupBy}
 						/>
 						{ANALYTICS_DIMENSIONS.map(meta => {
 							const dimension = meta.value;
+							const dimensionLabel = analyticsDimensionLabel(t, dimension);
+							const dimensionFilter = analyticsDimensionFilterLabel(t, dimension);
 							return (
 								<MultiCheckboxDropdown
 									kind="filter"
 									key={dimension}
-									label={meta.filterLabel}
+									label={dimensionFilter}
 									options={filterOptionMap[dimension].map(value => ({
 										value,
 										label: value
 									}))}
 									values={filters[dimension]}
-									placeholder={`All ${meta.filterLabel.toLowerCase()}`}
-									allLabel={`All ${meta.filterLabel.toLowerCase()}`}
-									searchLabel={`Search ${meta.label.toLowerCase()}`}
+									placeholder={t('analytics.page.filterAll', 'All {name}', {
+										name: dimensionFilter
+									})}
+									allLabel={t('analytics.page.filterAll', 'All {name}', { name: dimensionFilter })}
+									searchLabel={t('analytics.page.filterSearch', 'Search {name}', {
+										name: dimensionLabel
+									})}
 									onChange={values => updateFilter(dimension, values)}
 								/>
 							);
 						})}
 					</div>
 					<div className="analytics-controls-right">
-						<FieldGroup label="Measure">
+						<FieldGroup label={t('analytics.page.measure', 'Measure')}>
 							<EnumSelector
-								ariaLabel="Measure"
+								ariaLabel={t('analytics.page.measure', 'Measure')}
 								value={metric}
 								options={[
-									{ value: 'tokens', label: 'Tokens' },
-									{ value: 'cost', label: 'Cost' },
-									{ value: 'requests', label: 'Requests' }
+									{ value: 'tokens', label: t('analytics.page.metricTokens', 'Tokens') },
+									{ value: 'cost', label: t('analytics.page.metricCost', 'Cost') },
+									{ value: 'requests', label: t('analytics.page.metricRequests', 'Requests') }
 								]}
 								onChange={setMetric}
 							/>
@@ -922,11 +1021,11 @@ export function AnalyticsPage() {
 			<Panel className="monitoring-activity-card">
 				<div className="monitoring-card-header">
 					<div>
-						<h3>Traffic over time</h3>
+						<h3>{t('analytics.page.trafficOverTime', 'Traffic over time')}</h3>
 						<p>
 							{loading
-								? 'Loading analytics...'
-								: `${formatCost(totalCost)} / ${formatNumber(totalTokens)} tokens / ${formatNumber(totalRequests)} calls`}
+								? t('analytics.page.loadingAnalytics', 'Loading analytics...')
+								: `${formatCost(totalCost)} / ${formatNumber(totalTokens)} ${t('analytics.page.tokensUnit', 'tokens')} / ${formatNumber(totalRequests)} ${t('analytics.page.callsUnit', 'calls')}`}
 						</p>
 					</div>
 					<span className="muted-copy">{logTimeRangeLabel(timeRange)}</span>
@@ -936,11 +1035,18 @@ export function AnalyticsPage() {
 			<Panel className="monitoring-activity-card">
 				<div className="monitoring-card-header">
 					<div>
-						<h3>Breakdown</h3>
+						<h3>{t('analytics.page.breakdown', 'Breakdown')}</h3>
 						<p>
 							{selectedGroupBy.length
-								? `${analyticsMetricLabel(metric)} by ${selectedGroupBy.map(dimension => ANALYTICS_DIMENSIONS.find(item => item.value === dimension)?.label.toLowerCase()).join(', ')}`
-								: `${analyticsMetricLabel(metric)} total`}
+								? t('analytics.page.metricByDimensions', '{metric} by {dimensions}', {
+										metric: analyticsMetricLabel(t, metric),
+										dimensions: selectedGroupBy
+											.map(dimension => analyticsDimensionFilterLabel(t, dimension).toLowerCase())
+											.join(', ')
+									})
+								: t('analytics.page.metricTotal', '{metric} total', {
+										metric: analyticsMetricLabel(t, metric)
+									})}
 						</p>
 					</div>
 				</div>
@@ -961,6 +1067,7 @@ function AnalyticsExportDropdown(props: {
 	groupBy: AnalyticsDimension[];
 	disabled?: boolean;
 }) {
+	const { t } = useI18n();
 	return (
 		<AntDropdown
 			transitionName=""
@@ -974,7 +1081,7 @@ function AnalyticsExportDropdown(props: {
 			}}
 		>
 			<Button disabled={props.disabled} icon={<Download size={16} />}>
-				Export
+				{t('analytics.export.export', 'Export')}
 				<ChevronDown size={15} />
 			</Button>
 		</AntDropdown>
@@ -1019,10 +1126,10 @@ function csvCell(value: unknown) {
 	return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function analyticsMetricLabel(metric: AnalyticsMetric) {
-	if (metric === 'requests') return 'Requests';
-	if (metric === 'cost') return 'Cost';
-	return 'Tokens';
+function analyticsMetricLabel(t: Translate, metric: AnalyticsMetric) {
+	if (metric === 'requests') return t('analytics.page.metricRequests', 'Requests');
+	if (metric === 'cost') return t('analytics.page.metricCost', 'Cost');
+	return t('analytics.page.metricTokens', 'Tokens');
 }
 
 function formatCost(value: number, minimumFractionDigits = 0) {
@@ -1119,12 +1226,12 @@ function logMessagePreview(entry: LogEntry) {
 	return text.length > 180 ? `${text.slice(0, 177)}...` : text;
 }
 
-function logTurn(entry: LogEntry) {
+function logTurn(t: Translate, entry: LogEntry) {
 	const labels = {
-		user: 'User',
-		assistant: 'Assistant',
-		toolCall: 'Tool call',
-		toolResult: 'Tool result'
+		user: t('logs.shared.roleUser', 'User'),
+		assistant: t('logs.shared.roleAssistant', 'Assistant'),
+		toolCall: t('logs.shared.toolCall', 'Tool call'),
+		toolResult: t('logs.shared.toolResult', 'Tool result')
 	};
 	const input = entry.turn?.input ? labels[entry.turn.input] : null;
 	const output = entry.turn?.output ? labels[entry.turn.output] : null;
@@ -1132,9 +1239,10 @@ function logTurn(entry: LogEntry) {
 }
 
 function LogTurnBadge(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	const input = props.entry.turn?.input;
 	const output = props.entry.turn?.output;
-	const label = logTurn(props.entry) || 'Unknown turn';
+	const label = logTurn(t, props.entry) || t('logs.turnBadge.unknownTurn', 'Unknown turn');
 	const variant = `${input ?? 'unknown'}-${output ?? 'unknown'}`;
 	const common =
 		(input === 'user' || input === 'toolResult') &&
@@ -1170,8 +1278,8 @@ function findLastMessage(
 	return null;
 }
 
-function formatDuration(ms: number | null | undefined) {
-	if (ms == null || !Number.isFinite(ms)) return 'n/a';
+function formatDuration(t: Translate, ms: number | null | undefined) {
+	if (ms == null || !Number.isFinite(ms)) return t('logs.shared.na', 'n/a');
 	if (ms < 1000) return `${formatNumber(Math.round(ms))} ms`;
 	if (ms < 10_000) return `${(ms / 1000).toFixed(2)} s`;
 	if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
@@ -1217,6 +1325,7 @@ function guardrailKeys(guards: Record<string, unknown>[]) {
 }
 
 function LogGuardrailBadge(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	const guards = logGuardrails(props.entry);
 	if (!guards.length) return null;
 	const keys = guardrailKeys(guards);
@@ -1225,12 +1334,12 @@ function LogGuardrailBadge(props: { entry: LogEntry }) {
 	const failedOpen = guards.some(guard => guard.action === 'failOpen');
 	const state = rejected ? 'rejected' : failedOpen ? 'failed-open' : masked ? 'masked' : 'inactive';
 	const label = rejected
-		? 'Guardrail rejected'
+		? t('logs.guardrailBadge.rejected', 'Guardrail rejected')
 		: failedOpen
-			? 'Guardrail failed open'
+			? t('logs.guardrailBadge.failedOpen', 'Guardrail failed open')
 			: masked
-				? 'Guardrail masked content'
-				: 'Guardrail present — no action taken';
+				? t('logs.guardrailBadge.masked', 'Guardrail masked content')
+				: t('logs.guardrailBadge.inactive', 'Guardrail present — no action taken');
 	const Icon = rejected ? ShieldBan : masked ? ShieldEllipsis : Shield;
 	return (
 		<Tooltip
@@ -1239,8 +1348,9 @@ function LogGuardrailBadge(props: { entry: LogEntry }) {
 					<strong>{label}</strong>
 					{guards.map((guard, index) => (
 						<div key={keys[index]}>
-							{String(guard.phase ?? '')}: {String(guard.guard ?? 'guardrail')} (
-							{String(guard.action ?? 'unknown')})
+							{String(guard.phase ?? '')}:{' '}
+							{String(guard.guard ?? t('logs.guardrailBadge.guardrail', 'guardrail'))} (
+							{String(guard.action ?? t('logs.shared.unknown', 'unknown'))})
 						</div>
 					))}
 				</>
@@ -1254,25 +1364,47 @@ function LogGuardrailBadge(props: { entry: LogEntry }) {
 }
 
 function LogGuardrailDetails(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	const guards = logGuardrails(props.entry);
 	if (!guards.length) return null;
 	const keys = guardrailKeys(guards);
 	const outcomes: Record<string, { label: string; description: string }> = {
-		allow: { label: 'Allowed', description: 'Content passed without modification.' },
-		reject: { label: 'Rejected', description: 'The guardrail blocked the call.' },
-		mask: { label: 'Masked', description: 'The guardrail modified content before continuing.' },
+		allow: {
+			label: t('logs.guardrailDetails.allow', 'Allowed'),
+			description: t(
+				'logs.guardrailDetails.allowDescription',
+				'Content passed without modification.'
+			)
+		},
+		reject: {
+			label: t('logs.guardrailDetails.reject', 'Rejected'),
+			description: t('logs.guardrailDetails.rejectDescription', 'The guardrail blocked the call.')
+		},
+		mask: {
+			label: t('logs.guardrailDetails.mask', 'Masked'),
+			description: t(
+				'logs.guardrailDetails.maskDescription',
+				'The guardrail modified content before continuing.'
+			)
+		},
 		audit: {
-			label: 'Audit only',
-			description: 'The guardrail flagged content without blocking or masking it.'
+			label: t('logs.guardrailDetails.audit', 'Audit only'),
+			description: t(
+				'logs.guardrailDetails.auditDescription',
+				'The guardrail flagged content without blocking or masking it.'
+			)
 		},
 		failOpen: {
-			label: 'Failed open',
-			description: 'The guardrail could not complete its check; the call continued.'
+			label: t('logs.guardrailDetails.failOpen', 'Failed open'),
+			description: t(
+				'logs.guardrailDetails.failOpenDescription',
+				'The guardrail could not complete its check; the call continued.'
+			)
 		}
 	};
 	return (
 		<section className="log-detail-section">
-			<h4>Guardrails</h4>
+			<h4>{t('logs.guardrailDetails.title', 'Guardrails')}</h4>
 			<div className="log-guardrail-list">
 				{guards.map((guard, index) => {
 					const action = String(guard.action ?? 'unknown');
@@ -1294,13 +1426,17 @@ function LogGuardrailDetails(props: { entry: LogEntry }) {
 							</span>
 							<div className="log-guardrail-context">
 								<div className="log-guardrail-heading">
-									<strong>{String(guard.guard ?? 'Guardrail')}</strong>
+									<strong>
+										{String(guard.guard ?? t('logs.guardrailDetails.guardrail', 'Guardrail'))}
+									</strong>
 									<Tag className="log-op-chip">
 										{guard.phase === 'request'
-											? 'Request'
+											? t('logs.guardrailDetails.phaseRequest', 'Request')
 											: guard.phase === 'response'
-												? 'Response'
-												: String(guard.phase ?? 'Unknown phase')}
+												? t('logs.guardrailDetails.phaseResponse', 'Response')
+												: String(
+														guard.phase ?? t('logs.guardrailDetails.unknownPhase', 'Unknown phase')
+													)}
 									</Tag>
 									<Tag
 										color={
@@ -1313,7 +1449,8 @@ function LogGuardrailDetails(props: { entry: LogEntry }) {
 								{outcome ? <p>{outcome.description}</p> : null}
 								{typeof guard.guardrailId === 'string' ? (
 									<p>
-										Guardrail ID: <code>{guard.guardrailId}</code>
+										{t('logs.guardrailDetails.guardrailId', 'Guardrail ID')}:{' '}
+										<code>{guard.guardrailId}</code>
 									</p>
 								) : null}
 							</div>
@@ -1348,12 +1485,15 @@ function ModelDiscoveryIcon() {
 }
 
 function LogModelCell(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	if (isModelDiscoveryLog(props.entry)) {
 		return (
 			<span className="log-model-cell">
 				<ModelDiscoveryIcon />
 				<span className="log-cell-lines">
-					<span className="log-cell-primary">Model discovery</span>
+					<span className="log-cell-primary">
+						{t('logs.modelCell.modelDiscovery', 'Model discovery')}
+					</span>
 					<span className="log-cell-secondary log-model-name">{logRequestLine(props.entry)}</span>
 				</span>
 			</span>
@@ -1362,7 +1502,8 @@ function LogModelCell(props: { entry: LogEntry }) {
 	const originalModel = originalModelForLog(props.entry);
 	const requestModel = props.entry.genAi.requestModel ?? null;
 	const responseModel = props.entry.genAi.responseModel ?? null;
-	const primaryModel = originalModel ?? requestModel ?? 'unknown model';
+	const primaryModel =
+		originalModel ?? requestModel ?? t('logs.modelCell.unknownModel', 'unknown model');
 	const resolvedModel = responseModel ?? requestModel;
 	const showResolved = Boolean(resolvedModel && resolvedModel !== primaryModel);
 	const operation = props.entry.genAi.operationName ?? 'chat';
@@ -1375,7 +1516,7 @@ function LogModelCell(props: { entry: LogEntry }) {
 				<span className="log-cell-secondary">
 					{operation !== 'chat' ? <Tag className="log-op-chip">{operation}</Tag> : null}
 					<span className="log-meta-item log-provider-label">
-						{providerDisplayName(provider ?? 'unknown')}
+						{provider ? providerDisplayName(provider) : t('logs.shared.unknown', 'unknown')}
 					</span>
 					{showResolved ? (
 						<span className="log-meta-item log-model-resolved">
@@ -1399,117 +1540,134 @@ function logCacheReadTokens(entry: LogEntry) {
 	]);
 }
 
-const LOG_COLUMNS: TableColumnsType<LogEntry> = [
-	{
-		title: 'Time',
-		key: 'time',
-		onCell: () => ({ className: 'log-td-time' }),
-		width: 132,
-		render: (_, entry) => (
-			<span className="log-cell-lines">
-				<span className="log-cell-primary">{formatRelativeTime(entry.completedAt)}</span>
-				<span className="log-cell-secondary">{formatDate(entry.completedAt)}</span>
-			</span>
-		)
-	},
-	{
-		title: 'Status',
-		key: 'status',
-		width: 88,
-		align: 'center',
-		render: (_, entry) => (
-			<span className="log-status-indicators">
-				<Tag className="log-status-pill" color={logStatusBad(entry) ? 'error' : 'success'}>
-					{entry.httpStatus ?? 'err'}
-				</Tag>
-				<LogGuardrailBadge entry={entry} />
-			</span>
-		)
-	},
-	{
-		title: 'Model',
-		key: 'model',
-		width: 300,
-		render: (_, entry) => <LogModelCell entry={entry} />
-	},
-	{
-		title: 'Prompt',
-		key: 'prompt',
-		render: (_, entry) => {
-			const preview = logMessagePreview(entry);
-			return (
-				<span className={preview ? 'log-call-preview' : 'log-call-preview empty'}>
-					{preview || '—'}
+function logColumns(t: Translate): TableColumnsType<LogEntry> {
+	return [
+		{
+			title: t('logs.columns.time', 'Time'),
+			key: 'time',
+			onCell: () => ({ className: 'log-td-time' }),
+			width: 132,
+			render: (_, entry) => (
+				<span className="log-cell-lines">
+					<span className="log-cell-primary">{formatRelativeTime(entry.completedAt)}</span>
+					<span className="log-cell-secondary">{formatDate(entry.completedAt)}</span>
 				</span>
-			);
-		}
-	},
-	{ title: 'Turn', key: 'turn', width: 78, render: (_, entry) => <LogTurnBadge entry={entry} /> },
-	{
-		title: 'Duration',
-		key: 'duration',
-		width: 74,
-		align: 'right',
-		className: 'log-td-num',
-		render: (_, entry) => formatDuration(entry.durationMs)
-	},
-	{
-		title: 'In',
-		key: 'in',
-		width: 60,
-		align: 'right',
-		className: 'log-td-num',
-		onCell: entry => ({
-			title:
-				entry.usage.inputTokens != null
-					? `${formatNumber(entry.usage.inputTokens)} input tokens`
-					: undefined
-		}),
-		render: (_, entry) => formatCompactNumber(entry.usage.inputTokens)
-	},
-	{
-		title: 'Out',
-		key: 'out',
-		width: 60,
-		align: 'right',
-		className: 'log-td-num',
-		onCell: entry => ({
-			title:
-				entry.usage.outputTokens != null
-					? `${formatNumber(entry.usage.outputTokens)} output tokens`
-					: undefined
-		}),
-		render: (_, entry) => formatCompactNumber(entry.usage.outputTokens)
-	},
-	{
-		title: 'Cache',
-		key: 'cache',
-		width: 64,
-		align: 'right',
-		className: 'log-td-num',
-		onCell: entry => {
-			const cacheRead = logCacheReadTokens(entry);
-			return {
-				title: cacheRead != null ? `${formatNumber(cacheRead)} cached input tokens` : undefined
-			};
+			)
 		},
-		render: (_, entry) => {
-			const cacheRead = logCacheReadTokens(entry);
-			const input = entry.usage.inputTokens;
-			return cacheRead != null && cacheRead > 0 && input != null && input > 0
-				? `${Math.min(Math.round((cacheRead / input) * 100), 100)}%`
-				: '—';
+		{
+			title: t('logs.columns.status', 'Status'),
+			key: 'status',
+			width: 88,
+			align: 'center',
+			render: (_, entry) => (
+				<span className="log-status-indicators">
+					<Tag className="log-status-pill" color={logStatusBad(entry) ? 'error' : 'success'}>
+						{entry.httpStatus ?? t('logs.columns.err', 'err')}
+					</Tag>
+					<LogGuardrailBadge entry={entry} />
+				</span>
+			)
+		},
+		{
+			title: t('logs.columns.model', 'Model'),
+			key: 'model',
+			width: 300,
+			render: (_, entry) => <LogModelCell entry={entry} />
+		},
+		{
+			title: t('logs.columns.prompt', 'Prompt'),
+			key: 'prompt',
+			render: (_, entry) => {
+				const preview = logMessagePreview(entry);
+				return (
+					<span className={preview ? 'log-call-preview' : 'log-call-preview empty'}>
+						{preview || '—'}
+					</span>
+				);
+			}
+		},
+		{
+			title: t('logs.columns.turn', 'Turn'),
+			key: 'turn',
+			width: 78,
+			render: (_, entry) => <LogTurnBadge entry={entry} />
+		},
+		{
+			title: t('logs.columns.duration', 'Duration'),
+			key: 'duration',
+			width: 74,
+			align: 'right',
+			className: 'log-td-num',
+			render: (_, entry) => formatDuration(t, entry.durationMs)
+		},
+		{
+			title: t('logs.columns.in', 'In'),
+			key: 'in',
+			width: 60,
+			align: 'right',
+			className: 'log-td-num',
+			onCell: entry => ({
+				title:
+					entry.usage.inputTokens != null
+						? t('logs.columns.inputTokens', '{count} input tokens', {
+								count: formatNumber(entry.usage.inputTokens ?? 0)
+							})
+						: undefined
+			}),
+			render: (_, entry) => formatCompactNumber(entry.usage.inputTokens)
+		},
+		{
+			title: t('logs.columns.out', 'Out'),
+			key: 'out',
+			width: 60,
+			align: 'right',
+			className: 'log-td-num',
+			onCell: entry => ({
+				title:
+					entry.usage.outputTokens != null
+						? t('logs.columns.outputTokens', '{count} output tokens', {
+								count: formatNumber(entry.usage.outputTokens ?? 0)
+							})
+						: undefined
+			}),
+			render: (_, entry) => formatCompactNumber(entry.usage.outputTokens)
+		},
+		{
+			title: t('logs.columns.cache', 'Cache'),
+			key: 'cache',
+			width: 64,
+			align: 'right',
+			className: 'log-td-num',
+			onCell: entry => {
+				const cacheRead = logCacheReadTokens(entry);
+				return {
+					title:
+						cacheRead != null
+							? t('logs.columns.cachedInputTokens', '{count} cached input tokens', {
+									count: formatNumber(cacheRead)
+								})
+							: undefined
+				};
+			},
+			render: (_, entry) => {
+				const cacheRead = logCacheReadTokens(entry);
+				const input = entry.usage.inputTokens;
+				return cacheRead != null && cacheRead > 0 && input != null && input > 0
+					? `${Math.min(Math.round((cacheRead / input) * 100), 100)}%`
+					: '—';
+			}
+		},
+		{
+			title: t('logs.columns.cost', 'Cost'),
+			key: 'cost',
+			width: 86,
+			align: 'right',
+			className: 'log-td-num',
+			render: (_, entry) => <CostSummary entry={entry} />
 		}
-	},
-	{
-		title: 'Cost',
-		key: 'cost',
-		width: 86,
-		align: 'right',
-		className: 'log-td-num',
-		render: (_, entry) => <CostSummary entry={entry} />
-	}
-];
+	];
+}
+
 type LogUsageDetail = {
 	inputTokens?: number;
 	outputTokens?: number;
@@ -1594,6 +1752,7 @@ function LogDetailView(props: LogDetailViewProps) {
 }
 
 function LogDetailHeader(props: { entry: LogEntry; icon: ReactNode; title: ReactNode }) {
+	const { t } = useI18n();
 	return (
 		<>
 			<div className="log-detail-top">
@@ -1612,7 +1771,7 @@ function LogDetailHeader(props: { entry: LogEntry; icon: ReactNode; title: React
 				</Button>
 			</div>
 			{props.entry.error ? (
-				<StatusBanner state="bad" title="Gateway error">
+				<StatusBanner state="bad" title={t('logs.detailHeader.gatewayError', 'Gateway error')}>
 					{props.entry.error}
 				</StatusBanner>
 			) : null}
@@ -1621,15 +1780,17 @@ function LogDetailHeader(props: { entry: LogEntry; icon: ReactNode; title: React
 }
 
 function LogRawDetails(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	return (
 		<details className="log-raw-details">
-			<summary>Raw log JSON</summary>
+			<summary>{t('logs.rawDetails.title', 'Raw log JSON')}</summary>
 			<JsonBlock value={props.entry} />
 		</details>
 	);
 }
 
 function ModelDiscoveryDetailView(props: { entry: LogEntry }) {
+	const { t } = useI18n();
 	const identity = logIdentity(props.entry);
 	const userAgent = stringValue(attributeValue(props.entry.attributes, 'user_agent.name'));
 	return (
@@ -1639,23 +1800,38 @@ function ModelDiscoveryDetailView(props: { entry: LogEntry }) {
 				icon={<ModelDiscoveryIcon />}
 				title={
 					<>
-						Model discovery
+						{t('logs.modelDiscovery.title', 'Model discovery')}
 						<span className="log-detail-title-sep">/</span>
 						<span className="log-detail-title-model">{logRequestLine(props.entry)}</span>
 					</>
 				}
 			/>
 			<div className="log-stat-row">
-				<LogStat label="Duration" value={formatDuration(props.entry.durationMs)} />
-				<LogStat label="HTTP status" value={String(props.entry.httpStatus ?? 'n/a')} />
+				<LogStat
+					label={t('logs.shared.duration', 'Duration')}
+					value={formatDuration(t, props.entry.durationMs)}
+				/>
+				<LogStat
+					label={t('logs.shared.httpStatus', 'HTTP status')}
+					value={String(props.entry.httpStatus ?? t('logs.shared.na', 'n/a'))}
+				/>
 			</div>
 			<section className="log-detail-section">
-				<h4>Request</h4>
+				<h4>{t('logs.shared.request', 'Request')}</h4>
 				<div className="log-field-grid">
-					{userAgent ? <LogField label="Client" value={userAgent} /> : null}
-					{identity.user ? <LogField label="User" value={identity.user} /> : null}
-					{identity.group ? <LogField label="Group" value={identity.group} /> : null}
-					<LogField label="Completed" value={formatDate(props.entry.completedAt)} />
+					{userAgent ? (
+						<LogField label={t('logs.shared.client', 'Client')} value={userAgent} />
+					) : null}
+					{identity.user ? (
+						<LogField label={t('logs.shared.user', 'User')} value={identity.user} />
+					) : null}
+					{identity.group ? (
+						<LogField label={t('logs.shared.group', 'Group')} value={identity.group} />
+					) : null}
+					<LogField
+						label={t('logs.shared.completed', 'Completed')}
+						value={formatDate(props.entry.completedAt)}
+					/>
 				</div>
 			</section>
 			<LogRawDetails entry={props.entry} />
@@ -1664,9 +1840,10 @@ function ModelDiscoveryDetailView(props: { entry: LogEntry }) {
 }
 
 function LlmLogDetailView(props: LogDetailViewProps) {
+	const { t } = useI18n();
 	const messages = logConversation(props.entry);
 	const messageKeys = contentKeys(messages.map(message => message.role));
-	const trajectory = trajectoryEvents(messages);
+	const trajectory = trajectoryEvents(t, messages);
 	const conversationRef = useRef<HTMLDetailsElement>(null);
 	const usage = logUsageDetail(props.entry);
 	const identity = logIdentity(props.entry);
@@ -1674,7 +1851,7 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 	const original = originalModelForLog(props.entry);
 	const request = props.entry.genAi.requestModel ?? null;
 	const response = props.entry.genAi.responseModel ?? null;
-	const primaryModel = original ?? request ?? 'unknown model';
+	const primaryModel = original ?? request ?? t('logs.shared.unknownModel', 'unknown model');
 	const hasRouting =
 		(original != null && request != null && original !== request) ||
 		(response != null && request != null && response !== request);
@@ -1707,7 +1884,7 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 				icon={<ProviderIcon provider={providerIconName(provider)} />}
 				title={
 					<>
-						{providerDisplayName(provider ?? 'unknown')}
+						{provider ? providerDisplayName(provider) : t('logs.shared.unknown', 'unknown')}
 						<span className="log-detail-title-sep">/</span>
 						<span className="log-detail-title-model">{primaryModel}</span>
 					</>
@@ -1715,23 +1892,31 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 			/>
 
 			<div className="log-stat-row">
-				<LogStat label="Duration" value={formatDuration(props.entry.durationMs)} />
+				<LogStat
+					label={t('logs.shared.duration', 'Duration')}
+					value={formatDuration(t, props.entry.durationMs)}
+				/>
 				{usage.timeToFirstTokenMs != null ? (
-					<LogStat label="First token" value={formatDuration(usage.timeToFirstTokenMs)} />
+					<LogStat
+						label={t('logs.stat.firstToken', 'First token')}
+						value={formatDuration(t, usage.timeToFirstTokenMs)}
+					/>
 				) : null}
 				{usage.tokensPerSecond != null ? (
 					<LogStat
-						label="Speed"
+						label={t('logs.stat.speed', 'Speed')}
 						value={`${formatNumber(Math.round(usage.tokensPerSecond))} tok/s`}
 					/>
 				) : null}
 				<LogStat
-					label="Tokens"
-					value={usage.totalTokens != null ? formatNumber(usage.totalTokens) : 'n/a'}
+					label={t('logs.stat.tokens', 'Tokens')}
+					value={
+						usage.totalTokens != null ? formatNumber(usage.totalTokens) : t('logs.shared.na', 'n/a')
+					}
 				/>
 				{usage.cacheReadTokens != null && usage.inputTokens != null && usage.inputTokens > 0 ? (
 					<LogStat
-						label="Cache hit"
+						label={t('logs.stat.cacheHit', 'Cache hit')}
 						value={`${Math.min(
 							Math.round((usage.cacheReadTokens / usage.inputTokens) * 100),
 							100
@@ -1739,11 +1924,11 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 					/>
 				) : null}
 				<LogStat
-					label="Cost"
+					label={t('logs.stat.cost', 'Cost')}
 					value={
 						usage.totalCost != null && usage.totalCost > 0
 							? formatCost(usage.totalCost, usage.costDigits)
-							: 'n/a'
+							: t('logs.shared.na', 'n/a')
 					}
 				/>
 			</div>
@@ -1752,27 +1937,57 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 
 			<div className="log-detail-grid">
 				<section className="log-detail-section">
-					<h4>Request</h4>
+					<h4>{t('logs.shared.request', 'Request')}</h4>
 					{hasRouting ? (
 						<div className="model-route">
-							<ModelRouteStep label="Client requested" value={original ?? request ?? 'n/a'} />
-							<ModelRouteStep label="Gateway sent" value={request ?? 'n/a'} />
-							<ModelRouteStep label="Provider returned" value={response ?? 'n/a'} last />
+							<ModelRouteStep
+								label={t('logs.route.clientRequested', 'Client requested')}
+								value={original ?? request ?? t('logs.shared.na', 'n/a')}
+							/>
+							<ModelRouteStep
+								label={t('logs.route.gatewaySent', 'Gateway sent')}
+								value={request ?? t('logs.shared.na', 'n/a')}
+							/>
+							<ModelRouteStep
+								label={t('logs.route.providerReturned', 'Provider returned')}
+								value={response ?? t('logs.shared.na', 'n/a')}
+								last
+							/>
 						</div>
 					) : null}
 					<div className="log-field-grid">
-						{!hasRouting ? <LogField label="Model" value={primaryModel} mono /> : null}
-						<LogField label="Provider" value={providerDisplayName(provider ?? 'unknown')} />
-						<LogField label="Operation" value={props.entry.genAi.operationName ?? 'unknown'} />
-						<LogField label="HTTP status" value={String(props.entry.httpStatus ?? 'n/a')} />
-						{userAgent ? <LogField label="Client" value={userAgent} /> : null}
-						{identity.user ? <LogField label="User" value={identity.user} /> : null}
-						{identity.group ? <LogField label="Group" value={identity.group} /> : null}
-						<LogField label="Completed" value={formatDate(props.entry.completedAt)} />
+						{!hasRouting ? (
+							<LogField label={t('logs.shared.model', 'Model')} value={primaryModel} mono />
+						) : null}
+						<LogField
+							label={t('logs.shared.provider', 'Provider')}
+							value={provider ? providerDisplayName(provider) : t('logs.shared.unknown', 'unknown')}
+						/>
+						<LogField
+							label={t('logs.shared.operation', 'Operation')}
+							value={props.entry.genAi.operationName ?? t('logs.shared.unknown', 'unknown')}
+						/>
+						<LogField
+							label={t('logs.shared.httpStatus', 'HTTP status')}
+							value={String(props.entry.httpStatus ?? t('logs.shared.na', 'n/a'))}
+						/>
+						{userAgent ? (
+							<LogField label={t('logs.shared.client', 'Client')} value={userAgent} />
+						) : null}
+						{identity.user ? (
+							<LogField label={t('logs.shared.user', 'User')} value={identity.user} />
+						) : null}
+						{identity.group ? (
+							<LogField label={t('logs.shared.group', 'Group')} value={identity.group} />
+						) : null}
+						<LogField
+							label={t('logs.shared.completed', 'Completed')}
+							value={formatDate(props.entry.completedAt)}
+						/>
 					</div>
 				</section>
 				<section className="log-detail-section">
-					<h4>Usage</h4>
+					<h4>{t('logs.usage.title', 'Usage')}</h4>
 					<LogUsagePanel usage={usage} />
 				</section>
 			</div>
@@ -1783,9 +1998,15 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 				<details className="log-conversation" ref={conversationRef}>
 					<summary>
 						<ChevronRight className="log-conversation-chevron" size={15} />
-						<span className="log-conversation-title">Conversation</span>
+						<span className="log-conversation-title">
+							{t('logs.conversation.title', 'Conversation')}
+						</span>
 						<span className="log-conversation-count">
-							{messages.length === 1 ? '1 message' : `${formatNumber(messages.length)} messages`}
+							{messages.length === 1
+								? t('logs.conversation.oneMessage', '1 message')
+								: t('logs.conversation.messageCount', '{count} messages', {
+										count: formatNumber(messages.length)
+									})}
 						</span>
 					</summary>
 					<div className="log-thread">
@@ -1799,21 +2020,35 @@ function LlmLogDetailView(props: LogDetailViewProps) {
 					</div>
 				</details>
 			) : props.promptLoggingEnabled ? (
-				<StatusBanner state="info" title="No prompt or completion content recorded">
-					Prompt logging is enabled, but no content was captured for this request. This can happen
-					in passthrough mode.
+				<StatusBanner
+					state="info"
+					title={t(
+						'logs.conversation.noContentRecorded',
+						'No prompt or completion content recorded'
+					)}
+				>
+					{t(
+						'logs.conversation.noContentRecordedBody',
+						'Prompt logging is enabled, but no content was captured for this request. This can happen in passthrough mode.'
+					)}
 				</StatusBanner>
 			) : (
-				<StatusBanner state="info" title="Prompt logging is off">
-					Enable "Include prompts and completions in logs" in{' '}
+				<StatusBanner
+					state="info"
+					title={t('logs.conversation.promptLoggingOff', 'Prompt logging is off')}
+				>
+					{t(
+						'logs.conversation.enablePrefix',
+						'Enable "Include prompts and completions in logs" in'
+					)}{' '}
 					{props.onOpenSettings ? (
 						<Button type="link" className="inline-link-button" onClick={props.onOpenSettings}>
-							log settings
+							{t('logs.settings.title', 'Log settings')}
 						</Button>
 					) : (
-						'log settings'
+						t('logs.settings.title', 'Log settings')
 					)}{' '}
-					to capture request and response payloads.
+					{t('logs.conversation.enableSuffix', 'to capture request and response payloads.')}
 				</StatusBanner>
 			)}
 
@@ -1834,14 +2069,15 @@ type TrajectoryEvent = {
 	system?: boolean;
 };
 
-const TRAJECTORY_LANES: Array<{ lane: TrajectoryLane; label: string }> = [
-	{ lane: 'input', label: 'Input' },
-	{ lane: 'model', label: 'Model' },
-	{ lane: 'tool-call', label: 'Tool call' },
-	{ lane: 'tool-result', label: 'Tool result' }
+const TRAJECTORY_LANES: Array<{ lane: TrajectoryLane; labelKey: string; label: string }> = [
+	{ lane: 'input', labelKey: 'logs.shared.input', label: 'Input' },
+	{ lane: 'model', labelKey: 'logs.shared.model', label: 'Model' },
+	{ lane: 'tool-call', labelKey: 'logs.shared.toolCall', label: 'Tool call' },
+	{ lane: 'tool-result', labelKey: 'logs.shared.toolResult', label: 'Tool result' }
 ];
 
 function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: string) => void }) {
+	const { t } = useI18n();
 	const [selected, setSelected] = useState<number | null>(null);
 	if (!props.events.length) return null;
 
@@ -1858,22 +2094,31 @@ function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: st
 	return (
 		<section className="log-trajectory" aria-labelledby="log-trajectory-title">
 			<div className="log-trajectory-header">
-				<h3 id="log-trajectory-title">Trajectory</h3>
+				<h3 id="log-trajectory-title">{t('logs.trajectory.title', 'Trajectory')}</h3>
 				<span>
-					{formatNumber(props.events.length)} step{props.events.length === 1 ? '' : 's'}
+					{props.events.length === 1
+						? t('logs.trajectory.oneStep', '{count} step', {
+								count: formatNumber(props.events.length)
+							})
+						: t('logs.trajectory.stepCount', '{count} steps', {
+								count: formatNumber(props.events.length)
+							})}
 				</span>
 			</div>
 			<div className="log-trajectory-scroll">
 				<div className="log-trajectory-chart" style={chartStyle}>
-					{TRAJECTORY_LANES.map(({ lane, label }) => (
+					{TRAJECTORY_LANES.map(({ lane, labelKey, label }) => (
 						<div className="log-trajectory-row" key={lane}>
-							<span className="log-trajectory-label">{label}</span>
+							<span className="log-trajectory-label">{t(labelKey, label)}</span>
 							<div className="log-trajectory-track" style={trackStyle}>
 								{props.events.map((event, index) =>
 									event.lane === lane ? (
 										<Button
 											type="text"
-											aria-label={`Step ${index + 1}: ${event.label}`}
+											aria-label={t('logs.trajectory.stepAria', 'Step {index}: {label}', {
+												index: index + 1,
+												label: event.label
+											})}
 											aria-pressed={selected === index}
 											className={`log-trajectory-bar ${lane}${event.system ? ' system' : ''}${selected === index ? ' selected' : ''}`}
 											key={`${lane}-${event.anchorId}`}
@@ -1881,7 +2126,10 @@ function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: st
 											style={{
 												background: `var(--log-step-${event.system ? 'system' : lane})`
 											}}
-											title={`Step ${index + 1}: ${event.label}`}
+											title={t('logs.trajectory.stepAria', 'Step {index}: {label}', {
+												index: index + 1,
+												label: event.label
+											})}
 											onClick={() => setSelected(current => (current === index ? null : index))}
 											onDoubleClick={() => {
 												setSelected(index);
@@ -1904,8 +2152,11 @@ function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: st
 			<div className="log-trajectory-caption" aria-live="polite">
 				<span>
 					{selected != null && selectedEvent
-						? `Step ${selected + 1} ${selectedEvent.label}`
-						: 'Width shows approximate tokens'}
+						? t('logs.trajectory.selectedStep', 'Step {index} {label}', {
+								index: selected + 1,
+								label: selectedEvent.label
+							})
+						: t('logs.trajectory.widthHint', 'Width shows approximate tokens')}
 				</span>
 				{selectedEvent ? (
 					<a
@@ -1915,7 +2166,7 @@ function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: st
 							props.onJump(selectedEvent.anchorId);
 						}}
 					>
-						Jump to conversation
+						{t('logs.trajectory.jumpToConversation', 'Jump to conversation')}
 					</a>
 				) : null}
 			</div>
@@ -1923,7 +2174,7 @@ function LogTrajectory(props: { events: TrajectoryEvent[]; onJump: (anchorId: st
 	);
 }
 
-function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
+function trajectoryEvents(t: Translate, messages: RenderedLogMessage[]): TrajectoryEvent[] {
 	const events: Array<Omit<TrajectoryEvent, 'anchorId'>> = [];
 	for (const [messageIndex, message] of messages.entries()) {
 		if (message.parts) {
@@ -1937,6 +2188,12 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 							...base,
 							lane: model ? 'model' : 'input',
 							label: trajectoryMessageLabel(
+								t,
+								model
+									? 'logs.shared.model'
+									: message.role === 'system'
+										? 'logs.shared.roleSystem'
+										: 'logs.shared.roleUser',
 								model ? 'Model' : message.role === 'system' ? 'System' : 'User',
 								part.text
 							),
@@ -1949,7 +2206,7 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 						events.push({
 							...base,
 							lane: 'tool-call',
-							label: `Tool call: ${part.name}`,
+							label: t('logs.trajectory.toolCallLabel', 'Tool call: {name}', { name: part.name }),
 							approxTokens: approximateTokenCount(
 								`${part.name}\n${trajectoryValueText(part.arguments)}`
 							)
@@ -1959,7 +2216,9 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 						events.push({
 							...base,
 							lane: 'tool-result',
-							label: `Tool result: ${part.name ?? 'unknown'}`,
+							label: t('logs.trajectory.toolResultLabel', 'Tool result: {name}', {
+								name: part.name ?? t('logs.shared.unknown', 'unknown')
+							}),
 							approxTokens: approximateTokenCount(trajectoryValueText(part.content))
 						});
 						break;
@@ -1975,7 +2234,7 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 			if (message.content.trim()) {
 				events.push({
 					lane: 'model',
-					label: trajectoryMessageLabel('Model', message.content),
+					label: trajectoryMessageLabel(t, 'logs.shared.model', 'Model', message.content),
 					approxTokens: approximateTokenCount(message.content),
 					messageIndex
 				});
@@ -1983,7 +2242,7 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 			for (const call of message.toolCalls ?? []) {
 				events.push({
 					lane: 'tool-call',
-					label: `Tool call: ${call.name}`,
+					label: t('logs.trajectory.toolCallLabel', 'Tool call: {name}', { name: call.name }),
 					approxTokens: approximateTokenCount(
 						`${call.name}\n${trajectoryValueText(call.arguments)}`
 					),
@@ -1993,7 +2252,9 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 		} else if (message.role === 'tool') {
 			events.push({
 				lane: 'tool-result',
-				label: `Tool result: ${message.name ?? 'unknown'}`,
+				label: t('logs.trajectory.toolResultLabel', 'Tool result: {name}', {
+					name: message.name ?? t('logs.shared.unknown', 'unknown')
+				}),
 				approxTokens: approximateTokenCount(message.content),
 				messageIndex
 			});
@@ -2001,6 +2262,8 @@ function trajectoryEvents(messages: RenderedLogMessage[]): TrajectoryEvent[] {
 			events.push({
 				lane: 'input',
 				label: trajectoryMessageLabel(
+					t,
+					message.role === 'system' ? 'logs.shared.roleSystem' : 'logs.shared.roleUser',
 					message.role === 'system' ? 'System' : 'User',
 					message.content
 				),
@@ -2030,11 +2293,12 @@ function trajectoryValueText(value: unknown) {
 	}
 }
 
-function trajectoryMessageLabel(prefix: string, content: string) {
+function trajectoryMessageLabel(t: Translate, labelKey: string, prefix: string, content: string) {
 	const compact = content.replace(/\s+/g, ' ').trim();
-	if (!compact) return prefix;
+	const translated = t(labelKey, prefix);
+	if (!compact) return translated;
 	const preview = compact.length > 64 ? `${compact.slice(0, 61)}...` : compact;
-	return `${prefix}: ${preview}`;
+	return `${translated}: ${preview}`;
 }
 
 function LogStat(props: { label: string; value: string; sub?: string }) {
@@ -2067,6 +2331,7 @@ function ModelRouteStep(props: { label: string; value: string; last?: boolean })
 }
 
 function LogUsagePanel(props: { usage: LogUsageDetail }) {
+	const { t } = useI18n();
 	const usage = props.usage;
 	const { inputTokens, outputTokens } = usage;
 	const inputBreakdown =
@@ -2096,6 +2361,7 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 		usage.outputAudioCost
 	].some(cost => cost != null && cost > 0);
 	const allRows: Array<{
+		rowKey: string;
 		label: string;
 		swatch?: 'input' | 'output' | 'reasoning' | 'audio' | 'cache-read' | 'cache-write';
 		tokens?: number | null;
@@ -2103,62 +2369,72 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 		kind?: 'input-group' | 'input-detail' | 'output-group' | 'output-detail';
 	}> = [
 		{
-			label: 'Input',
+			rowKey: 'input',
+			label: t('logs.usage.input', 'Input'),
 			kind: 'input-group'
 		},
 		{
-			label: 'Uncached',
+			rowKey: 'uncached',
+			label: t('logs.usage.uncached', 'Uncached'),
 			swatch: 'input',
 			tokens: inputBreakdown?.uncached,
 			cost: usage.inputCost,
 			kind: 'input-detail'
 		},
 		{
-			label: 'Cache write',
+			rowKey: 'cache-write',
+			label: t('logs.usage.cacheWrite', 'Cache write'),
 			swatch: 'cache-write',
 			tokens: inputBreakdown?.cacheWrite ?? usage.cacheWriteTokens,
 			cost: usage.cacheWriteCost,
 			kind: 'input-detail'
 		},
 		{
-			label: 'Cache read',
+			rowKey: 'cache-read',
+			label: t('logs.usage.cacheRead', 'Cache read'),
 			swatch: 'cache-read',
 			tokens: inputBreakdown?.cacheRead ?? usage.cacheReadTokens,
 			cost: usage.cacheReadCost,
 			kind: 'input-detail'
 		},
 		{
-			label: 'Audio',
+			rowKey: 'input-audio',
+			label: t('logs.usage.audio', 'Audio'),
 			swatch: 'audio',
 			tokens: inputBreakdown?.audio ?? usage.inputAudioTokens,
 			cost: usage.inputAudioCost,
 			kind: 'input-detail'
 		},
 		{
-			label: 'Output',
+			rowKey: 'output',
+			label: t('logs.usage.output', 'Output'),
 			kind: 'output-group'
 		},
 		{
-			label: 'Reported total',
+			rowKey: 'reported-total',
+			label: t('logs.usage.reportedTotal', 'Reported total'),
 			tokens: outputBreakdownUnavailable ? usage.outputTokens : undefined,
 			kind: 'output-detail'
 		},
 		{
-			label: 'Generated',
+			rowKey: 'generated',
+			label: t('logs.usage.generated', 'Generated'),
 			swatch: 'output',
 			tokens: outputBreakdown?.generated,
 			cost: usage.outputCost,
 			kind: 'output-detail'
 		},
 		{
-			label: 'Reasoning',
+			rowKey: 'reasoning',
+			label: t('logs.usage.reasoning', 'Reasoning'),
 			swatch: 'reasoning',
 			tokens: outputBreakdown?.reasoning ?? usage.reasoningTokens,
 			cost: usage.reasoningCost,
 			kind: 'output-detail'
 		},
 		{
-			label: 'Audio',
+			rowKey: 'output-audio',
+			label: t('logs.usage.audio', 'Audio'),
 			swatch: 'audio',
 			tokens: outputBreakdown?.audio ?? usage.outputAudioTokens,
 			cost: usage.outputAudioCost,
@@ -2167,10 +2443,10 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 	];
 	const rows = allRows.filter(
 		row =>
-			row.label === 'Input' ||
-			row.label === 'Uncached' ||
-			row.label === 'Output' ||
-			row.label === 'Generated' ||
+			row.rowKey === 'input' ||
+			row.rowKey === 'uncached' ||
+			row.rowKey === 'output' ||
+			row.rowKey === 'generated' ||
 			Boolean(row.tokens) ||
 			Boolean(row.cost)
 	);
@@ -2180,7 +2456,7 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 				<div className="log-usage-bars">
 					{showBar ? (
 						<div className="log-usage-bar-row">
-							<span className="log-usage-bar-label">Tokens</span>
+							<span className="log-usage-bar-label">{t('logs.usage.tokens', 'Tokens')}</span>
 							<TokenBar
 								input={inputTokens}
 								output={outputTokens}
@@ -2195,7 +2471,7 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 					) : null}
 					{showCostBar ? (
 						<div className="log-usage-bar-row">
-							<span className="log-usage-bar-label">Cost</span>
+							<span className="log-usage-bar-label">{t('logs.usage.cost', 'Cost')}</span>
 							<CostBar usage={usage} />
 						</div>
 					) : null}
@@ -2204,13 +2480,13 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 			<div className="log-usage-table">
 				<div className="log-usage-row head">
 					<span />
-					<span>Tokens</span>
-					<span>Cost</span>
+					<span>{t('logs.usage.tokens', 'Tokens')}</span>
+					<span>{t('logs.usage.cost', 'Cost')}</span>
 				</div>
 				{rows.map(row => (
 					<div
 						className={`log-usage-row${row.kind ? ` ${row.kind}` : ''}`}
-						key={`${row.kind ?? 'other'}-${row.label}`}
+						key={`${row.kind ?? 'other'}-${row.rowKey}`}
 					>
 						<span className="log-usage-label">
 							{row.swatch ? (
@@ -2227,7 +2503,7 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 					</div>
 				))}
 				<div className="log-usage-row total">
-					<span className="log-usage-label">Total</span>
+					<span className="log-usage-label">{t('logs.usage.total', 'Total')}</span>
 					<span className="log-usage-tokens">
 						{usage.totalTokens != null ? formatNumber(usage.totalTokens) : ''}
 					</span>
@@ -2242,14 +2518,15 @@ function LogUsagePanel(props: { usage: LogUsageDetail }) {
 	);
 }
 
-const LOG_ROLE_LABELS: Record<RenderedLogMessage['role'], string> = {
-	system: 'System',
-	user: 'User',
-	assistant: 'Assistant',
-	tool: 'Tool'
+const LOG_ROLE_LABEL_KEYS: Record<RenderedLogMessage['role'], { key: string; label: string }> = {
+	system: { key: 'logs.shared.roleSystem', label: 'System' },
+	user: { key: 'logs.shared.roleUser', label: 'User' },
+	assistant: { key: 'logs.shared.roleAssistant', label: 'Assistant' },
+	tool: { key: 'logs.shared.roleTool', label: 'Tool' }
 };
 
 function LogMessageView(props: { message: RenderedLogMessage; events: TrajectoryEvent[] }) {
+	const { t } = useI18n();
 	const message = props.message;
 	const content = message.content;
 	const isSystem = message.role === 'system';
@@ -2288,19 +2565,29 @@ function LogMessageView(props: { message: RenderedLogMessage; events: Trajectory
 			icon={collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
 			onClick={() => setCollapsed(current => !current)}
 		>
-			{collapsed ? `Show all (${formatNumber(content.length)} chars)` : 'Collapse'}
+			{collapsed
+				? t('logs.message.showAll', 'Show all ({count} chars)', {
+						count: formatNumber(content.length)
+					})
+				: t('logs.message.collapse', 'Collapse')}
 		</Button>
 	) : null;
 
 	return (
 		<article className={`log-msg ${message.role}`} id={messageAnchor}>
 			<header className="log-msg-header">
-				<span className="log-msg-role">{LOG_ROLE_LABELS[message.role]}</span>
+				<span className="log-msg-role">
+					{t(LOG_ROLE_LABEL_KEYS[message.role].key, LOG_ROLE_LABEL_KEYS[message.role].label)}
+				</span>
 				{message.role === 'tool' && message.name ? (
 					<code className="log-msg-name">{message.name}</code>
 				) : null}
 				{copyValue ? (
-					<span className="log-msg-meta">{formatNumber(copyValue.length)} chars</span>
+					<span className="log-msg-meta">
+						{t('logs.message.charCount', '{count} chars', {
+							count: formatNumber(copyValue.length)
+						})}
+					</span>
 				) : null}
 				{copyValue ? <CopyButton value={copyValue} layout="icon" /> : null}
 			</header>
@@ -2353,7 +2640,7 @@ function LogMessageView(props: { message: RenderedLogMessage; events: Trajectory
 						))
 					: null}
 				{!content && !hasToolCalls && !hasToolResults && !hasReasoning ? (
-					<span className="log-msg-empty">empty message</span>
+					<span className="log-msg-empty">{t('logs.message.emptyMessage', 'empty message')}</span>
 				) : null}
 			</div>
 		</article>
@@ -2396,25 +2683,35 @@ function LogMessagePartView(props: {
 }
 
 function LogReasoningBlock(props: { content: unknown }) {
+	const { t } = useI18n();
 	return (
-		<LogToolBlock kind="reasoning" name="reasoning" value={reasoningDisplayText(props.content)} />
+		<LogToolBlock
+			kind="reasoning"
+			name="reasoning"
+			value={reasoningDisplayText(t, props.content)}
+		/>
 	);
 }
 
-function reasoningDisplayText(content: unknown) {
+function reasoningDisplayText(t: Translate, content: unknown) {
 	if (!content || typeof content !== 'object') {
 		return typeof content === 'string' && content.trim()
 			? content
-			: 'Reasoning details unavailable';
+			: t('logs.reasoning.unavailable', 'Reasoning details unavailable');
 	}
 	const record = content as Record<string, unknown>;
 	const summary = reasoningSummaryText(record.summary);
 	if (summary) return summary;
 
 	const encrypted = record.encrypted_content ?? record.encryptedContent;
-	if (typeof encrypted !== 'string' || !encrypted) return 'Reasoning details unavailable';
+	if (typeof encrypted !== 'string' || !encrypted)
+		return t('logs.reasoning.unavailable', 'Reasoning details unavailable');
 	const bytes = decodedBase64UrlLength(encrypted);
-	return bytes == null ? 'Encrypted' : `Encrypted (${formatNumber(bytes)} bytes)`;
+	return bytes == null
+		? t('logs.reasoning.encrypted', 'Encrypted')
+		: t('logs.reasoning.encryptedBytes', 'Encrypted ({count} bytes)', {
+				count: formatNumber(bytes)
+			});
 }
 
 function reasoningSummaryText(value: unknown): string {
@@ -2539,6 +2836,7 @@ function LogToolBlock(props: {
 	isError?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
+	const { t } = useI18n();
 	const isCall = props.kind === 'call';
 	const summary = summarizeLogValue(props.value);
 	const parsedResult =
@@ -2566,12 +2864,19 @@ function LogToolBlock(props: {
 				>
 					{isCall ? <Wrench size={13} /> : <Braces size={13} />}
 					<span className="log-tool-kind">
-						{isCall ? 'tool call' : props.kind === 'reasoning' ? 'reasoning' : 'result'}
+						{isCall
+							? t('logs.toolBlock.toolCall', 'tool call')
+							: props.kind === 'reasoning'
+								? t('logs.toolBlock.reasoning', 'reasoning')
+								: t('logs.toolBlock.result', 'result')}
 					</span>
 					{props.kind !== 'reasoning' ? <code className="log-tool-name">{props.name}</code> : null}
 					{!open ? (
 						<span className="log-tool-summary">
-							{summary || (isCall ? 'no args' : 'empty result')}
+							{summary ||
+								(isCall
+									? t('logs.toolBlock.noArgs', 'no args')
+									: t('logs.toolBlock.emptyResult', 'empty result'))}
 						</span>
 					) : null}
 					<ChevronDown className="log-tool-chevron" size={14} />
@@ -2581,13 +2886,19 @@ function LogToolBlock(props: {
 			{open ? (
 				<div className="log-tool-body">
 					{typeof props.value === 'string' && parsedResult == null ? (
-						<pre className="log-tool-text">{props.value || 'empty result'}</pre>
+						<pre className="log-tool-text">
+							{props.value || t('logs.toolBlock.emptyResult', 'empty result')}
+						</pre>
 					) : parsedResult != null ? (
 						<JsonBlock value={parsedResult} />
 					) : props.value != null ? (
 						<JsonBlock value={props.value} />
 					) : (
-						<pre className="log-tool-text">{isCall ? 'no arguments' : 'empty result'}</pre>
+						<pre className="log-tool-text">
+							{isCall
+								? t('logs.toolBlock.noArguments', 'no arguments')
+								: t('logs.toolBlock.emptyResult', 'empty result')}
+						</pre>
 					)}
 				</div>
 			) : null}
@@ -2839,6 +3150,7 @@ function TokenBar(props: {
 	outputAudio?: number;
 	splitOutput: boolean;
 }) {
+	const { t } = useI18n();
 	const {
 		input,
 		cacheRead,
@@ -2863,15 +3175,29 @@ function TokenBar(props: {
 	const reasoningPct = (reasoning / total) * 100;
 	const outputAudioPct = (outputAudio / total) * 100;
 	const title = [
-		`input: ${formatNumber(input)}`,
-		`uncached: ${formatNumber(uncached)}`,
-		cacheRead ? `cache read: ${formatNumber(cacheRead)}` : null,
-		cacheWrite ? `cache write: ${formatNumber(cacheWrite)}` : null,
-		inputAudio ? `input audio: ${formatNumber(inputAudio)}` : null,
-		props.splitOutput ? `generated: ${formatNumber(generated)}` : null,
-		props.splitOutput && reasoning ? `reasoning: ${formatNumber(reasoning)}` : null,
-		props.splitOutput && outputAudio ? `output audio: ${formatNumber(outputAudio)}` : null,
-		!props.splitOutput ? `output: ${formatNumber(output)}` : null
+		`${t('logs.usage.tooltipInput', 'input')}: ${formatNumber(input)}`,
+		`${t('logs.usage.tooltipUncached', 'uncached')}: ${formatNumber(uncached)}`,
+		cacheRead
+			? `${t('logs.usage.tooltipCacheRead', 'cache read')}: ${formatNumber(cacheRead)}`
+			: null,
+		cacheWrite
+			? `${t('logs.usage.tooltipCacheWrite', 'cache write')}: ${formatNumber(cacheWrite)}`
+			: null,
+		inputAudio
+			? `${t('logs.usage.tooltipInputAudio', 'input audio')}: ${formatNumber(inputAudio)}`
+			: null,
+		props.splitOutput
+			? `${t('logs.usage.tooltipGenerated', 'generated')}: ${formatNumber(generated)}`
+			: null,
+		props.splitOutput && reasoning
+			? `${t('logs.usage.tooltipReasoning', 'reasoning')}: ${formatNumber(reasoning)}`
+			: null,
+		props.splitOutput && outputAudio
+			? `${t('logs.usage.tooltipOutputAudio', 'output audio')}: ${formatNumber(outputAudio)}`
+			: null,
+		!props.splitOutput
+			? `${t('logs.usage.tooltipOutput', 'output')}: ${formatNumber(output)}`
+			: null
 	]
 		.filter(Boolean)
 		.join(' / ');
@@ -2921,20 +3247,53 @@ function TokenBar(props: {
 }
 
 function CostBar(props: { usage: LogUsageDetail }) {
+	const { t } = useI18n();
 	const usage = props.usage;
 	const components = [
-		['input', usage.inputCost, 'token-bar-input'],
-		['cache read', usage.cacheReadCost, 'token-bar-cache-read'],
-		['cache write', usage.cacheWriteCost, 'token-bar-cache-write'],
-		['input audio', usage.inputAudioCost, 'token-bar-audio'],
-		['generated', usage.outputCost, 'token-bar-output'],
-		['reasoning', usage.reasoningCost, 'token-bar-reasoning'],
-		['output audio', usage.outputAudioCost, 'token-bar-audio']
+		['input', usage.inputCost, 'token-bar-input', t('logs.usage.tooltipInput', 'input')],
+		[
+			'cache read',
+			usage.cacheReadCost,
+			'token-bar-cache-read',
+			t('logs.usage.tooltipCacheRead', 'cache read')
+		],
+		[
+			'cache write',
+			usage.cacheWriteCost,
+			'token-bar-cache-write',
+			t('logs.usage.tooltipCacheWrite', 'cache write')
+		],
+		[
+			'input audio',
+			usage.inputAudioCost,
+			'token-bar-audio',
+			t('logs.usage.tooltipInputAudio', 'input audio')
+		],
+		[
+			'generated',
+			usage.outputCost,
+			'token-bar-output',
+			t('logs.usage.tooltipGenerated', 'generated')
+		],
+		[
+			'reasoning',
+			usage.reasoningCost,
+			'token-bar-reasoning',
+			t('logs.usage.tooltipReasoning', 'reasoning')
+		],
+		[
+			'output audio',
+			usage.outputAudioCost,
+			'token-bar-audio',
+			t('logs.usage.tooltipOutputAudio', 'output audio')
+		]
 	] as const;
 	const total = components.reduce((sum, [, cost]) => sum + Math.max(cost ?? 0, 0), 0);
 	if (!total) return null;
 	const title = components
-		.flatMap(([label, cost]) => (cost != null && cost > 0 ? [`${label}: ${formatCost(cost)}`] : []))
+		.flatMap(([, cost, , label]) =>
+			cost != null && cost > 0 ? [`${label}: ${formatCost(cost)}`] : []
+		)
 		.join(' / ');
 	return (
 		<UsageBar

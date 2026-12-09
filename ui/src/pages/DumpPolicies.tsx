@@ -12,7 +12,11 @@ import {
 } from '@/components/Primitives';
 import { useStickyQueryParam } from '@/drawerRouteState';
 import { useConfigDumpMode } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { ReadonlyModeBanner } from '@/pages/traffic/TrafficConfigDumpPanel';
+
+/** The `t` function from `useI18n`, so module-level label helpers stay pure. */
+type Translate = (key: string, fallback: string, vars?: Record<string, string | number>) => string;
 
 type TargetedPolicy = {
 	key: string;
@@ -24,6 +28,7 @@ type TargetedPolicy = {
 };
 
 export function DumpPoliciesPage() {
+	const { t } = useI18n();
 	const mode = useConfigDumpMode();
 	const [selectedKey, setSelectedKey] = useStickyQueryParam('policy');
 	const dumpMode = mode.data?.mode === 'dump';
@@ -33,69 +38,92 @@ export function DumpPoliciesPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Policies"
-				description="Read-only top-level policies from the active gateway dump."
+				title={t('dumpPolicies.page.title', 'Policies')}
+				description={t(
+					'dumpPolicies.page.description',
+					'Read-only top-level policies from the active gateway dump.'
+				)}
 			/>
 			<ReadonlyModeBanner />
 
 			<Panel>
 				{mode.isLoading ? (
-					<StatusBanner state="loading" title="Loading runtime policies" />
+					<StatusBanner
+						state="loading"
+						title={t('dumpPolicies.page.loading', 'Loading runtime policies')}
+					/>
 				) : mode.error ? (
-					<StatusBanner state="bad" title="Config dump unavailable">
+					<StatusBanner
+						state="bad"
+						title={t('dumpPolicies.page.dumpUnavailable', 'Config dump unavailable')}
+					>
 						{mode.error.message}
 					</StatusBanner>
 				) : !dumpMode ? (
-					<StatusBanner state="warn" title="Readonly policies unavailable">
-						Top-level runtime policies are only available when the gateway is running from XDS
-						config.
+					<StatusBanner
+						state="warn"
+						title={t('dumpPolicies.page.unavailable.title', 'Readonly policies unavailable')}
+					>
+						{t(
+							'dumpPolicies.page.unavailable.body',
+							'Top-level runtime policies are only available when the gateway is running from XDS config.'
+						)}
 					</StatusBanner>
 				) : !policies.length ? (
 					<EmptyState
-						title="No top-level policies"
-						description="No top-level policies are present in the active gateway dump."
+						title={t('dumpPolicies.page.empty.title', 'No top-level policies')}
+						description={t(
+							'dumpPolicies.page.empty.description',
+							'No top-level policies are present in the active gateway dump.'
+						)}
 					/>
 				) : (
 					<Table<TargetedPolicy>
 						rowKey="key"
 						scroll={{ x: 860 }}
-						locale={{ emptyText: 'No top-level policies' }}
+						locale={{ emptyText: t('dumpPolicies.page.empty.title', 'No top-level policies') }}
 						dataSource={policies}
 						pagination={false}
 						columns={[
 							{
-								title: 'Name',
+								title: t('dumpPolicies.table.column.name', 'Name'),
 								key: 'name',
 								render: (_, policy) => (
 									<div className="resource-name-cell">
 										<strong>{policyName(policy)}</strong>
-										<small>{policy.name?.kind ?? 'Policy'}</small>
+										<small>
+											{policy.name?.kind ?? t('dumpPolicies.table.policyKind', 'Policy')}
+										</small>
 									</div>
 								)
 							},
 							{
-								title: 'Target',
+								title: t('dumpPolicies.table.column.target', 'Target'),
 								key: 'target',
-								render: (_, policy) => policyTargetLabel(policy.target)
+								render: (_, policy) => policyTargetLabel(t, policy.target)
 							},
 							{
-								title: 'Type',
+								title: t('dumpPolicies.table.column.type', 'Type'),
 								key: 'type',
-								render: (_, policy) => <Tag>{policyTypeLabel(policy.policy)}</Tag>
+								render: (_, policy) => <Tag>{policyTypeLabel(t, policy.policy)}</Tag>
 							},
 							{
-								title: 'Inheritance',
+								title: t('dumpPolicies.table.column.inheritance', 'Inheritance'),
 								key: 'inheritance',
-								render: (_, policy) => policyInheritanceLabel(policy.inheritance)
+								render: (_, policy) => policyInheritanceLabel(t, policy.inheritance)
 							},
 							{
 								key: 'actions',
-								onHeaderCell: () => ({ 'aria-label': 'Actions' }),
+								onHeaderCell: () => ({
+									'aria-label': t('dumpPolicies.table.column.actions', 'Actions')
+								}),
 								align: 'right',
 								render: (_, policy) => (
-									<Tooltip content="View policy">
+									<Tooltip content={t('dumpPolicies.table.viewPolicy', 'View policy')}>
 										<Button
-											aria-label={`View ${policyName(policy)}`}
+											aria-label={t('dumpPolicies.table.viewPolicyName', 'View {name}', {
+												name: policyName(policy)
+											})}
 											icon={<Eye size={16} />}
 											onClick={() => setSelectedKey(policy.key)}
 										/>
@@ -111,21 +139,21 @@ export function DumpPoliciesPage() {
 				<Drawer
 					title={policyName(selectedPolicy)}
 					headerActions={
-						<Tag icon={<ShieldCheck size={14} />}>{policyTypeLabel(selectedPolicy.policy)}</Tag>
+						<Tag icon={<ShieldCheck size={14} />}>{policyTypeLabel(t, selectedPolicy.policy)}</Tag>
 					}
 					onClose={() => setSelectedKey(null)}
 				>
 					<div className="drawer-summary-list">
 						<div>
-							<span>Target</span>
-							<strong>{policyTargetLabel(selectedPolicy.target)}</strong>
+							<span>{t('dumpPolicies.drawer.target', 'Target')}</span>
+							<strong>{policyTargetLabel(t, selectedPolicy.target)}</strong>
 						</div>
 						<div>
-							<span>Type</span>
-							<strong>{policyTypeLabel(selectedPolicy.policy)}</strong>
+							<span>{t('dumpPolicies.drawer.type', 'Type')}</span>
+							<strong>{policyTypeLabel(t, selectedPolicy.policy)}</strong>
 						</div>
 					</div>
-					<FieldLabel>Policy YAML</FieldLabel>
+					<FieldLabel>{t('dumpPolicies.drawer.policyYaml', 'Policy YAML')}</FieldLabel>
 					<YamlBlock value={selectedPolicy} />
 				</Drawer>
 			) : null}
@@ -141,12 +169,14 @@ function policyName(policy: TargetedPolicy) {
 	return policy.name ? `${policy.name.namespace}/${policy.name.name}` : policy.key;
 }
 
-function policyInheritanceLabel(value: unknown) {
-	return typeof value === 'string' && value ? value : 'default';
+function policyInheritanceLabel(t: Translate, value: unknown) {
+	return typeof value === 'string' && value
+		? value
+		: t('dumpPolicies.inheritance.default', 'default');
 }
 
-function policyTypeLabel(policy: unknown) {
-	if (!policy || typeof policy !== 'object') return 'policy';
+function policyTypeLabel(t: Translate, policy: unknown) {
+	if (!policy || typeof policy !== 'object') return t('dumpPolicies.policyKind.fallback', 'policy');
 	const record = policy as Record<string, unknown>;
 	const outer = firstPolicyKey(record);
 	const inner = outer ? record[outer] : null;
@@ -154,7 +184,7 @@ function policyTypeLabel(policy: unknown) {
 		const child = firstPolicyKey(inner as Record<string, unknown>);
 		return child ?? outer;
 	}
-	return outer ?? 'policy';
+	return outer ?? t('dumpPolicies.policyKind.fallback', 'policy');
 }
 
 function firstPolicyKey(record: Record<string, unknown>) {
@@ -169,43 +199,53 @@ function isTargetedPolicy(value: unknown): value is TargetedPolicy {
 	);
 }
 
-function policyTargetLabel(target: unknown) {
-	if (!target || typeof target !== 'object') return 'unknown target';
+function policyTargetLabel(t: Translate, target: unknown) {
+	if (!target || typeof target !== 'object')
+		return t('dumpPolicies.target.unknown', 'unknown target');
 	const record = target as Record<string, unknown>;
-	if ('gateway' in record) return gatewayTargetLabel(record.gateway);
-	if ('route' in record) return routeTargetLabel(record.route);
-	if ('backend' in record) return backendTargetLabel(record.backend);
-	if ('listenerSet' in record) return listenerSetTargetLabel(record.listenerSet);
-	return 'target';
+	if ('gateway' in record) return gatewayTargetLabel(t, record.gateway);
+	if ('route' in record) return routeTargetLabel(t, record.route);
+	if ('backend' in record) return backendTargetLabel(t, record.backend);
+	if ('listenerSet' in record) return listenerSetTargetLabel(t, record.listenerSet);
+	return t('dumpPolicies.target.fallback', 'target');
 }
 
-function gatewayTargetLabel(value: unknown) {
+function gatewayTargetLabel(t: Translate, value: unknown) {
 	const gateway = value as {
 		gatewayName?: string;
 		gatewayNamespace?: string;
 		listenerName?: string | null;
 	} | null;
-	if (!gateway) return 'Gateway';
+	if (!gateway) return t('dumpPolicies.target.gatewayKind', 'Gateway');
 	const listener = gateway.listenerName ? ` · ${gateway.listenerName}` : '';
-	return `Gateway ${gateway.gatewayNamespace ?? 'default'}/${gateway.gatewayName ?? 'gateway'}${listener}`;
+	return t('dumpPolicies.target.gateway', 'Gateway {namespace}/{name}{listener}', {
+		namespace: gateway.gatewayNamespace ?? 'default',
+		name: gateway.gatewayName ?? 'gateway',
+		listener
+	});
 }
 
-function routeTargetLabel(value: unknown) {
+function routeTargetLabel(t: Translate, value: unknown) {
 	const route = value as {
 		namespace?: string;
 		name?: string;
 		ruleName?: string | null;
 		kind?: string | null;
 	} | null;
-	if (!route) return 'Route';
-	const kind = route.kind ? `${route.kind} ` : 'Route ';
+	if (!route) return t('dumpPolicies.target.routeKind', 'Route');
 	const rule = route.ruleName ? ` · ${route.ruleName}` : '';
-	return `${kind}${route.namespace ?? 'default'}/${route.name ?? 'route'}${rule}`;
+	return t('dumpPolicies.target.route', '{kind} {namespace}/{name}{rule}', {
+		kind: route.kind ?? t('dumpPolicies.target.routeKind', 'Route'),
+		namespace: route.namespace ?? 'default',
+		name: route.name ?? 'route',
+		rule
+	});
 }
 
-function backendTargetLabel(value: unknown) {
-	if (typeof value === 'string') return `Backend ${value}`;
-	if (!value || typeof value !== 'object') return 'Backend';
+function backendTargetLabel(t: Translate, value: unknown) {
+	if (typeof value === 'string')
+		return t('dumpPolicies.target.backendName', 'Backend {name}', { name: value });
+	if (!value || typeof value !== 'object') return t('dumpPolicies.target.backendKind', 'Backend');
 	const backend = value as Record<string, unknown>;
 	if ('backend' in backend) {
 		const named = backend.backend as {
@@ -214,7 +254,11 @@ function backendTargetLabel(value: unknown) {
 			section?: string | null;
 		} | null;
 		const section = named?.section ? ` · ${named.section}` : '';
-		return `Backend ${named?.namespace ?? 'default'}/${named?.name ?? 'backend'}${section}`;
+		return t('dumpPolicies.target.backend', 'Backend {namespace}/{name}{section}', {
+			namespace: named?.namespace ?? 'default',
+			name: named?.name ?? 'backend',
+			section
+		});
 	}
 	if ('service' in backend) {
 		const service = backend.service as {
@@ -222,18 +266,26 @@ function backendTargetLabel(value: unknown) {
 			hostname?: string;
 			port?: number | null;
 		} | null;
-		return `Service ${service?.namespace ?? 'default'}/${service?.hostname ?? 'service'}${service?.port ? `:${service.port}` : ''}`;
+		return t('dumpPolicies.target.service', 'Service {namespace}/{hostname}{port}', {
+			namespace: service?.namespace ?? 'default',
+			hostname: service?.hostname ?? 'service',
+			port: service?.port ? `:${service.port}` : ''
+		});
 	}
-	return 'Backend';
+	return t('dumpPolicies.target.backendKind', 'Backend');
 }
 
-function listenerSetTargetLabel(value: unknown) {
+function listenerSetTargetLabel(t: Translate, value: unknown) {
 	const listenerSet = value as {
 		namespace?: string;
 		name?: string;
 		section?: string | null;
 	} | null;
-	if (!listenerSet) return 'ListenerSet';
+	if (!listenerSet) return t('dumpPolicies.target.listenerSetKind', 'ListenerSet');
 	const section = listenerSet.section ? ` · ${listenerSet.section}` : '';
-	return `ListenerSet ${listenerSet.namespace ?? 'default'}/${listenerSet.name ?? 'listener-set'}${section}`;
+	return t('dumpPolicies.target.listenerSet', 'ListenerSet {namespace}/{name}{section}', {
+		namespace: listenerSet.namespace ?? 'default',
+		name: listenerSet.name ?? 'listener-set',
+		section
+	});
 }

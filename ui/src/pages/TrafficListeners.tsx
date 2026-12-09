@@ -22,6 +22,7 @@ import { contentKeys } from '@/contentKeys';
 import { useStickyQueryParam } from '@/drawerRouteState';
 import type { LocalTLSServerConfig } from '@/gateway-config';
 import { useConfigDumpMode, useRawGatewayConfig, useUpdateConfig } from '@/hooks';
+import { useI18n } from '@/i18n';
 import {
 	ReadonlyModeBanner,
 	TrafficDumpListenersView
@@ -34,16 +35,23 @@ import type { GatewayConfig, TrafficBind, TrafficListener } from '@/types';
 const protocols = ['HTTP', 'HTTPS', 'TCP', 'TLS', 'HBONE'] as const;
 
 export function TrafficListenersPage() {
+	const { t } = useI18n();
 	const mode = useConfigDumpMode();
 	if (mode.isLoading) {
 		return (
 			<div className="page-stack">
 				<PageHeader
-					title="Traffic Listeners"
-					description="Configure bind ports and listeners for generic HTTP and TCP traffic."
+					title={t('trafficListeners.page.title', 'Traffic Listeners')}
+					description={t(
+						'trafficListeners.page.description',
+						'Configure bind ports and listeners for generic HTTP and TCP traffic.'
+					)}
 				/>
 				<Panel>
-					<StatusBanner state="loading" title="Detecting traffic configuration mode" />
+					<StatusBanner
+						state="loading"
+						title={t('trafficListeners.page.detectingMode', 'Detecting traffic configuration mode')}
+					/>
 				</Panel>
 			</div>
 		);
@@ -52,8 +60,11 @@ export function TrafficListenersPage() {
 		return (
 			<div className="page-stack">
 				<PageHeader
-					title="Traffic Listeners"
-					description="Read-only listener inventory from the active gateway dump."
+					title={t('trafficListeners.page.title', 'Traffic Listeners')}
+					description={t(
+						'trafficListeners.page.readonlyDescription',
+						'Read-only listener inventory from the active gateway dump.'
+					)}
 				/>
 				<ReadonlyModeBanner />
 				<TrafficDumpListenersView dump={mode.data.dump} />
@@ -64,6 +75,7 @@ export function TrafficListenersPage() {
 }
 
 function TrafficListenersEditorPage() {
+	const { t } = useI18n();
 	const config = useRawGatewayConfig();
 	const update = useUpdateConfig();
 	const help = useSchemaHelp();
@@ -126,12 +138,15 @@ function TrafficListenersEditorPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Traffic Listeners"
-				description="Configure bind ports and listeners for generic HTTP and TCP traffic."
+				title={t('trafficListeners.page.title', 'Traffic Listeners')}
+				description={t(
+					'trafficListeners.page.description',
+					'Configure bind ports and listeners for generic HTTP and TCP traffic.'
+				)}
 				actions={
 					<div className="button-row">
 						<Button icon={<Plus size={16} />} onClick={() => openBindEditor(null)}>
-							Add bind
+							{t('trafficListeners.actions.addBind', 'Add bind')}
 						</Button>
 						<Button
 							type="primary"
@@ -139,38 +154,59 @@ function TrafficListenersEditorPage() {
 							disabled={!config.data?.binds?.length}
 							onClick={() => openListenerEditor(0, null)}
 						>
-							Add listener
+							{t('trafficListeners.actions.addListener', 'Add listener')}
 						</Button>
 					</div>
 				}
 			/>
 
 			{update.isError ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('trafficListeners.status.saveFailed', 'Save failed')}>
 					{update.error.message}
 				</StatusBanner>
 			) : null}
-			{update.isSuccess ? <StatusBanner state="ok" title="Configuration saved" /> : null}
+			{update.isSuccess ? (
+				<StatusBanner
+					state="ok"
+					title={t('trafficListeners.status.configurationSaved', 'Configuration saved')}
+				/>
+			) : null}
 			{stats.invalidListeners ? (
 				<StatusBanner
 					state="warn"
-					title={`${stats.invalidListeners} listener${stats.invalidListeners === 1 ? '' : 's'} mix HTTP and TCP routes`}
+					title={t(
+						'trafficListeners.mixedRoutes.title',
+						'{count} listeners mix HTTP and TCP routes',
+						{ count: stats.invalidListeners }
+					)}
 				>
-					Edit those listeners through raw YAML or split the routes across separate listeners.
+					{t(
+						'trafficListeners.mixedRoutes.body',
+						'Edit those listeners through raw YAML or split the routes across separate listeners.'
+					)}
 				</StatusBanner>
 			) : null}
 
 			<Panel>
 				{config.isLoading ? (
-					<StatusBanner state="loading" title="Loading traffic listeners" />
+					<StatusBanner
+						state="loading"
+						title={t('trafficListeners.status.loading', 'Loading traffic listeners')}
+					/>
 				) : config.isError ? (
-					<StatusBanner state="bad" title="Configuration API unavailable">
+					<StatusBanner
+						state="bad"
+						title={t('trafficListeners.status.apiUnavailable', 'Configuration API unavailable')}
+					>
 						{config.error.message}
 					</StatusBanner>
 				) : !config.data?.binds?.length ? (
 					<EmptyState
-						title="No legacy binds configured"
-						description="Use traffic gateways for new HTTP routing configuration."
+						title={t('trafficListeners.empty.title', 'No legacy binds configured')}
+						description={t(
+							'trafficListeners.empty.description',
+							'Use traffic gateways for new HTTP routing configuration.'
+						)}
 						action={
 							<ButtonLink
 								color="primary"
@@ -178,7 +214,7 @@ function TrafficListenersEditorPage() {
 								icon={<Network size={16} />}
 								to="/traffic/gateways"
 							>
-								Manage gateways
+								{t('trafficListeners.empty.manageGateways', 'Manage gateways')}
 							</ButtonLink>
 						}
 					/>
@@ -194,39 +230,50 @@ function TrafficListenersEditorPage() {
 								<section className="traffic-bind" key={bindKeys[bindIndex]}>
 									<div className="traffic-bind-header">
 										<div>
-											<h3>Port {bind.port}</h3>
+											<h3>
+												{t('trafficListeners.bind.port', 'Port {port}', { port: bind.port ?? '' })}
+											</h3>
 											<p>
-												{bindListeners.length} listeners · {listenerRouteCount(bind)} routes ·{' '}
-												{backendCount} backends
+												{t(
+													'trafficListeners.bind.summary',
+													'{listeners} listeners · {routes} routes · {backends} backends',
+													{
+														listeners: bindListeners.length,
+														routes: listenerRouteCount(bind),
+														backends: backendCount
+													}
+												)}
 											</p>
 										</div>
 										<div className="button-row">
 											<Tag>{bind.tunnelProtocol ?? 'direct'}</Tag>
-											<Tooltip content="Add listener">
+											<Tooltip content={t('trafficListeners.actions.addListener', 'Add listener')}>
 												<Button
-													aria-label="Add listener"
+													aria-label={t('trafficListeners.actions.addListener', 'Add listener')}
 													icon={<Plus size={16} />}
 													onClick={() => openListenerEditor(bindIndex, null)}
 												/>
 											</Tooltip>
-											<Tooltip content="Edit bind">
+											<Tooltip content={t('trafficListeners.actions.editBind', 'Edit bind')}>
 												<Button
-													aria-label="Edit bind"
+													aria-label={t('trafficListeners.actions.editBind', 'Edit bind')}
 													icon={<Pencil size={16} />}
 													onClick={() => openBindEditor(bind, bindIndex)}
 												/>
 											</Tooltip>
-											<Tooltip content="Delete bind">
+											<Tooltip content={t('trafficListeners.actions.deleteBind', 'Delete bind')}>
 												<Button
 													danger
-													aria-label="Delete bind"
+													aria-label={t('trafficListeners.actions.deleteBind', 'Delete bind')}
 													icon={<Trash2 size={16} />}
 													disabled={update.isPending}
 													onClick={() =>
 														setDeleting({
 															kind: 'bind',
 															bindIndex,
-															label: `Port ${bind.port}`,
+															label: t('trafficListeners.bind.port', 'Port {port}', {
+																port: bind.port ?? ''
+															}),
 															listenerCount: bind.listeners.length
 														})
 													}
@@ -242,30 +289,30 @@ function TrafficListenersEditorPage() {
 											pagination={false}
 											columns={[
 												{
-													title: 'Name',
+													title: t('trafficListeners.table.name', 'Name'),
 													key: 'name',
 													render: (_, listener, listenerIndex) => (
 														<strong>{listenerDisplayName(listener, listenerIndex)}</strong>
 													)
 												},
 												{
-													title: 'Hostname',
+													title: t('trafficListeners.table.hostname', 'Hostname'),
 													key: 'hostname',
 													render: (_, listener) => listener.hostname || '*'
 												},
 												{
-													title: 'Protocol',
+													title: t('trafficListeners.table.protocol', 'Protocol'),
 													key: 'protocol',
 													render: (_, listener) => <Tag>{listener.protocol ?? 'HTTP'}</Tag>
 												},
 												{
-													title: 'Routes',
+													title: t('trafficListeners.table.routes', 'Routes'),
 													key: 'routes',
 													render: (_, listener) =>
 														(listener.routes?.length ?? 0) + (listener.tcpRoutes?.length ?? 0)
 												},
 												{
-													title: 'Backends',
+													title: t('trafficListeners.table.backends', 'Backends'),
 													key: 'backends',
 													render: (_, listener) => listenerBackendCount(listener)
 												},
@@ -274,29 +321,45 @@ function TrafficListenersEditorPage() {
 													align: 'right',
 													render: (_, listener, listenerIndex) => (
 														<div className="row-actions">
-															<Tooltip content="Add route">
+															<Tooltip content={t('trafficListeners.actions.addRow', 'Add route')}>
 																<ButtonLink
 																	color="default"
 																	variant="outlined"
-																	aria-label="Add route"
+																	aria-label={t('trafficListeners.actions.addRow', 'Add route')}
 																	icon={<RouteIcon size={16} />}
 																	to="/traffic/routes"
 																	search={{ listener: `${bindIndex}:${listenerIndex}` }}
 																/>
 															</Tooltip>
-															<Tooltip content="Edit listener">
+															<Tooltip
+																content={t(
+																	'trafficListeners.actions.editListener',
+																	'Edit listener'
+																)}
+															>
 																<Button
-																	aria-label="Edit listener"
+																	aria-label={t(
+																		'trafficListeners.actions.editListener',
+																		'Edit listener'
+																	)}
 																	icon={<Pencil size={16} />}
 																	onClick={() =>
 																		openListenerEditor(bindIndex, listener, listenerIndex)
 																	}
 																/>
 															</Tooltip>
-															<Tooltip content="Delete listener">
+															<Tooltip
+																content={t(
+																	'trafficListeners.actions.deleteListener',
+																	'Delete listener'
+																)}
+															>
 																<Button
 																	danger
-																	aria-label="Delete listener"
+																	aria-label={t(
+																		'trafficListeners.actions.deleteListener',
+																		'Delete listener'
+																	)}
 																	icon={<Trash2 size={16} />}
 																	disabled={update.isPending}
 																	onClick={() =>
@@ -316,8 +379,11 @@ function TrafficListenersEditorPage() {
 										/>
 									) : (
 										<EmptyState
-											title="No listeners on this bind"
-											description="Add a listener to start matching traffic on this port."
+											title={t('trafficListeners.bind.emptyTitle', 'No listeners on this bind')}
+											description={t(
+												'trafficListeners.bind.emptyDescription',
+												'Add a listener to start matching traffic on this port.'
+											)}
 										/>
 									)}
 								</section>
@@ -373,9 +439,17 @@ function TrafficListenersEditorPage() {
 			) : null}
 			{deleting ? (
 				<ConfirmDialog
-					title={`Delete ${deleting.kind}?`}
+					title={
+						deleting.kind === 'bind'
+							? t('trafficListeners.confirm.deleteBindTitle', 'Delete bind?')
+							: t('trafficListeners.confirm.deleteListenerTitle', 'Delete listener?')
+					}
 					destructive
-					confirmLabel={`Delete ${deleting.kind}`}
+					confirmLabel={
+						deleting.kind === 'bind'
+							? t('trafficListeners.confirm.deleteBindAction', 'Delete bind')
+							: t('trafficListeners.confirm.deleteListenerAction', 'Delete listener')
+					}
 					confirmDisabled={update.isPending}
 					onCancel={() => setDeleting(null)}
 					onConfirm={() =>
@@ -398,10 +472,18 @@ function TrafficListenersEditorPage() {
 					}
 				>
 					<p>
-						Delete <strong>{deleting.label}</strong>?
+						{t('trafficListeners.confirm.bodyPrefix', 'Delete')} <strong>{deleting.label}</strong>
+						{t('trafficListeners.confirm.questionMark', '?')}
 						{deleting.kind === 'bind' && deleting.listenerCount
-							? ` This also removes ${deleting.listenerCount} listener${deleting.listenerCount === 1 ? '' : 's'} and their routes.`
-							: ' Traffic using it will no longer be served.'}
+							? t(
+									'trafficListeners.confirm.removesListeners',
+									' This also removes {count} listeners and their routes.',
+									{ count: deleting.listenerCount }
+								)
+							: t(
+									'trafficListeners.confirm.trafficNotServed',
+									' Traffic using it will no longer be served.'
+								)}
 					</p>
 				</ConfirmDialog>
 			) : null}
@@ -417,6 +499,7 @@ function BindEditor(props: {
 	onCancel: () => void;
 	onSave: (bind: TrafficBind) => void;
 }) {
+	const { t } = useI18n();
 	const [port, setPort] = useState(String(props.bind.port));
 	const [error, setError] = useState<string | null>(null);
 	const preview: TrafficBind = {
@@ -427,7 +510,9 @@ function BindEditor(props: {
 	function save() {
 		const parsed = Number(port);
 		if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
-			setError('Port must be between 1 and 65535.');
+			setError(
+				t('trafficListeners.bindEditor.portRangeError', 'Port must be between 1 and 65535.')
+			);
 			return;
 		}
 		props.onSave({ ...preview, port: parsed });
@@ -435,22 +520,24 @@ function BindEditor(props: {
 
 	return (
 		<Drawer
-			title="Bind port"
+			title={t('trafficListeners.bindEditor.title', 'Bind port')}
 			onClose={props.onCancel}
 			dirty={port !== String(props.bind.port)}
 			saving={props.saving}
 			footer={requestClose => (
 				<ConfigDiffSaveActions
 					config={props.config}
-					diffTitle="Bind config diff"
-					saveLabel="Save bind"
+					diffTitle={t('trafficListeners.bindEditor.configDiff', 'Bind config diff')}
+					saveLabel={t('trafficListeners.bindEditor.saveBind', 'Save bind')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={save}
 					beforeDiff={() => {
 						const parsed = Number(port);
 						if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
-							setError('Port must be between 1 and 65535.');
+							setError(
+								t('trafficListeners.bindEditor.portRangeError', 'Port must be between 1 and 65535.')
+							);
 							return false;
 						}
 						return true;
@@ -468,7 +555,10 @@ function BindEditor(props: {
 		>
 			{error ? <StatusBanner state="bad" title={error} /> : null}
 			<div className="form-grid">
-				<Field label="Port" tooltip={props.help.field<TrafficBind>('LocalBind', 'port')}>
+				<Field
+					label={t('trafficListeners.bindEditor.portLabel', 'Port')}
+					tooltip={props.help.field<TrafficBind>('LocalBind', 'port')}
+				>
 					<Input value={port} onChange={event => setPort(event.target.value)} />
 				</Field>
 			</div>
@@ -489,6 +579,7 @@ function ListenerEditor(props: {
 	onCancel: () => void;
 	onSave: (bindIndex: number, listener: TrafficListener, listenerIndex?: number) => void;
 }) {
+	const { t } = useI18n();
 	const [bindIndex, setBindIndex] = useState(String(props.editing.bindIndex));
 	const [listener, setListener] = useState<TrafficListener>(props.editing.listener);
 	const [cert, setCert] = useState(listener.tls?.cert ?? '');
@@ -515,7 +606,11 @@ function ListenerEditor(props: {
 
 	return (
 		<Drawer
-			title={typeof props.editing.listenerIndex === 'number' ? 'Edit listener' : 'Add listener'}
+			title={
+				typeof props.editing.listenerIndex === 'number'
+					? t('trafficListeners.actions.editListener', 'Edit listener')
+					: t('trafficListeners.actions.addListener', 'Add listener')
+			}
 			onClose={props.onCancel}
 			raw={{
 				schemaPath: ['$defs', 'LocalListener'],
@@ -533,8 +628,8 @@ function ListenerEditor(props: {
 			footer={requestClose => (
 				<ConfigDiffSaveActions
 					config={props.config}
-					diffTitle="Listener config diff"
-					saveLabel="Save listener"
+					diffTitle={t('trafficListeners.listenerEditor.configDiff', 'Listener config diff')}
+					saveLabel={t('trafficListeners.listenerEditor.saveListener', 'Save listener')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={() =>
@@ -559,20 +654,26 @@ function ListenerEditor(props: {
 			<LostFieldsWarning lost={merged.lost} />
 			<div className="form-grid">
 				{typeof props.editing.listenerIndex !== 'number' ? (
-					<FieldGroup label="Bind" tooltip="Bind port this listener is attached to.">
+					<FieldGroup
+						label={t('trafficListeners.listenerEditor.bindLabel', 'Bind')}
+						tooltip={t(
+							'trafficListeners.listenerEditor.bindTooltip',
+							'Bind port this listener is attached to.'
+						)}
+					>
 						<Dropdown
-							ariaLabel="Bind"
+							ariaLabel={t('trafficListeners.listenerEditor.bindLabel', 'Bind')}
 							value={bindIndex}
 							options={props.binds.map((bind, index) => ({
 								value: String(index),
-								label: `Port ${bind.port}`
+								label: t('trafficListeners.bind.port', 'Port {port}', { port: bind.port ?? '' })
 							}))}
 							onChange={setBindIndex}
 						/>
 					</FieldGroup>
 				) : null}
 				<Field
-					label="Name"
+					label={t('trafficListeners.listenerEditor.nameLabel', 'Name')}
 					path="name"
 					tooltip={props.help.field<TrafficListener>('LocalListener', 'name')}
 				>
@@ -583,12 +684,15 @@ function ListenerEditor(props: {
 					/>
 				</Field>
 				<Field
-					label="Hostname"
+					label={t('trafficListeners.listenerEditor.hostnameLabel', 'Hostname')}
 					path="hostname"
 					tooltip={props.help.field<TrafficListener>(
 						'LocalListener',
 						'hostname',
-						'Can be an exact hostname or wildcard. Leave blank to match all hostnames.'
+						t(
+							'trafficListeners.listenerEditor.hostnameTooltip',
+							'Can be an exact hostname or wildcard. Leave blank to match all hostnames.'
+						)
 					)}
 				>
 					<Input
@@ -598,12 +702,12 @@ function ListenerEditor(props: {
 					/>
 				</Field>
 				<FieldGroup
-					label="Protocol"
+					label={t('trafficListeners.listenerEditor.protocolLabel', 'Protocol')}
 					path="protocol"
 					tooltip={props.help.field<TrafficListener>('LocalListener', 'protocol')}
 				>
 					<EnumSelector
-						ariaLabel="Protocol"
+						ariaLabel={t('trafficListeners.listenerEditor.protocolLabel', 'Protocol')}
 						value={protocol}
 						options={protocols.map(value => ({ value, label: value }))}
 						schema={props.help.node(['$defs', 'LocalListener', 'properties', 'protocol'])}
@@ -615,7 +719,7 @@ function ListenerEditor(props: {
 				<summary>TLS</summary>
 				<div className="form-grid">
 					<Field
-						label="Certificate"
+						label={t('trafficListeners.listenerEditor.certificateLabel', 'Certificate')}
 						path="tls.cert"
 						tooltip={props.help.field<LocalTLSServerConfig>('LocalTLSServerConfig', 'cert')}
 					>
@@ -626,7 +730,7 @@ function ListenerEditor(props: {
 						/>
 					</Field>
 					<Field
-						label="Key"
+						label={t('trafficListeners.listenerEditor.keyLabel', 'Key')}
 						path="tls.key"
 						tooltip={props.help.field<LocalTLSServerConfig>('LocalTLSServerConfig', 'key')}
 					>
@@ -639,7 +743,7 @@ function ListenerEditor(props: {
 				</div>
 			</details>
 			<TrafficPolicySection
-				title="Listener policies"
+				title={t('trafficListeners.listenerEditor.policiesSection', 'Listener policies')}
 				schemaRoot="LocalGatewayPolicy"
 				policies={listener.policies as Record<string, unknown> | null | undefined}
 				onChange={policies => setListener({ ...listener, policies })}

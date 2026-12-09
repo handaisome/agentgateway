@@ -40,6 +40,7 @@ import {
 	useUpdateConfig,
 	useUpsertConfigResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { ReadonlyModeBanner, TrafficDumpRoutesView } from '@/pages/traffic/TrafficConfigDumpPanel';
 import { TrafficPolicySection } from '@/pages/traffic/TrafficPolicySection';
 import { type SchemaHelp, useSchemaHelp } from '@/schemaHelp';
@@ -79,17 +80,24 @@ type GatewayRouteRow = {
 };
 
 export function TrafficRoutesPage() {
+	const { t } = useI18n();
 	const mode = useConfigDumpMode();
 	const runtime = useRuntimeInfo();
 	if (mode.isLoading || runtime.isLoading) {
 		return (
 			<div className="page-stack">
 				<PageHeader
-					title="Traffic Routes"
-					description="Match incoming HTTP and TCP traffic and attach inline backends."
+					title={t('trafficRoutes.shared.title', 'Traffic Routes')}
+					description={t(
+						'trafficRoutes.shared.description',
+						'Match incoming HTTP and TCP traffic and attach inline backends.'
+					)}
 				/>
 				<Panel>
-					<StatusBanner state="loading" title="Detecting traffic configuration mode" />
+					<StatusBanner
+						state="loading"
+						title={t('trafficRoutes.page.detectingMode', 'Detecting traffic configuration mode')}
+					/>
 				</Panel>
 			</div>
 		);
@@ -98,8 +106,11 @@ export function TrafficRoutesPage() {
 		return (
 			<div className="page-stack">
 				<PageHeader
-					title="Traffic Routes"
-					description="Read-only route inventory from the active gateway dump."
+					title={t('trafficRoutes.shared.title', 'Traffic Routes')}
+					description={t(
+						'trafficRoutes.page.readOnlyDescription',
+						'Read-only route inventory from the active gateway dump.'
+					)}
 				/>
 				<ReadonlyModeBanner />
 				<TrafficDumpRoutesView dump={mode.data.dump} />
@@ -114,6 +125,7 @@ export function TrafficRoutesPage() {
 }
 
 function TrafficRoutesEditorPage() {
+	const { t } = useI18n();
 	const location = useLocation();
 	const config = useRawGatewayConfig();
 	const update = useUpdateConfig();
@@ -213,8 +225,11 @@ function TrafficRoutesEditorPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Traffic Routes"
-				description="Match incoming HTTP and TCP traffic and attach inline backends."
+				title={t('trafficRoutes.shared.title', 'Traffic Routes')}
+				description={t(
+					'trafficRoutes.shared.description',
+					'Match incoming HTTP and TCP traffic and attach inline backends.'
+				)}
 				actions={
 					listeners.length ? (
 						<Button
@@ -225,38 +240,64 @@ function TrafficRoutesEditorPage() {
 								openAddRoute(first.bindIndex, first.listenerIndex, first.listener);
 							}}
 						>
-							Add route
+							{t('trafficRoutes.shared.addRoute', 'Add route')}
 						</Button>
 					) : undefined
 				}
 			/>
 
 			{update.isError && !editing ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('trafficRoutes.shared.saveFailed', 'Save failed')}>
 					{update.error.message}
 				</StatusBanner>
 			) : null}
-			{update.isSuccess ? <StatusBanner state="ok" title="Configuration saved" /> : null}
+			{update.isSuccess ? (
+				<StatusBanner
+					state="ok"
+					title={t('trafficRoutes.shared.configurationSaved', 'Configuration saved')}
+				/>
+			) : null}
 			{stats.invalidListeners ? (
-				<StatusBanner state="warn" title="Some listeners mix HTTP and TCP routes">
-					Split mixed listeners before using the route form.
+				<StatusBanner
+					state="warn"
+					title={t(
+						'trafficRoutes.editorPage.mixedListeners.title',
+						'Some listeners mix HTTP and TCP routes'
+					)}
+				>
+					{t(
+						'trafficRoutes.editorPage.mixedListeners.body',
+						'Split mixed listeners before using the route form.'
+					)}
 				</StatusBanner>
 			) : null}
 
 			<Panel>
 				{config.isLoading ? (
-					<StatusBanner state="loading" title="Loading traffic routes" />
+					<StatusBanner
+						state="loading"
+						title={t('trafficRoutes.shared.loading', 'Loading traffic routes')}
+					/>
 				) : config.isError ? (
-					<StatusBanner state="bad" title="Configuration API unavailable">
+					<StatusBanner
+						state="bad"
+						title={t('trafficRoutes.shared.configApiUnavailable', 'Configuration API unavailable')}
+					>
 						{config.error?.message}
 					</StatusBanner>
 				) : !routes.length ? (
 					<EmptyState
-						title="No traffic routes configured"
+						title={t('trafficRoutes.shared.empty.title', 'No traffic routes configured')}
 						description={
 							hasLegacyBinds
-								? 'Add a route under an HTTP or TCP listener.'
-								: 'Use traffic gateways for new HTTP routing configuration.'
+								? t(
+										'trafficRoutes.editorPage.empty.legacyDescription',
+										'Add a route under an HTTP or TCP listener.'
+									)
+								: t(
+										'trafficRoutes.editorPage.empty.gatewayDescription',
+										'Use traffic gateways for new HTTP routing configuration.'
+									)
 						}
 						action={
 							hasLegacyBinds ? (
@@ -269,7 +310,7 @@ function TrafficRoutesEditorPage() {
 										openAddRoute(first.bindIndex, first.listenerIndex, first.listener);
 									}}
 								>
-									Add route
+									{t('trafficRoutes.shared.addRoute', 'Add route')}
 								</Button>
 							) : (
 								<ButtonLink
@@ -278,7 +319,7 @@ function TrafficRoutesEditorPage() {
 									icon={<RouteIcon size={16} />}
 									to="/traffic/gateways"
 								>
-									Manage gateways
+									{t('trafficRoutes.shared.manageGateways', 'Manage gateways')}
 								</ButtonLink>
 							)
 						}
@@ -293,20 +334,24 @@ function TrafficRoutesEditorPage() {
 						pagination={false}
 						columns={[
 							{
-								title: 'Name',
+								title: t('trafficRoutes.shared.column.name', 'Name'),
 								key: 'name',
 								render: (_, context) => (
 									<strong>{routeDisplayName(context.route, context.routeIndex)}</strong>
 								)
 							},
 							{
-								title: 'Type',
+								title: t('trafficRoutes.shared.column.type', 'Type'),
 								key: 'type',
 								render: (_, context) => <Tag>{context.kind.toUpperCase()}</Tag>
 							},
-							{ title: 'Bind', key: 'bind', render: (_, context) => context.bind.port ?? '*' },
 							{
-								title: 'Listener',
+								title: t('trafficRoutes.editorPage.column.bind', 'Bind'),
+								key: 'bind',
+								render: (_, context) => context.bind.port ?? '*'
+							},
+							{
+								title: t('trafficRoutes.editorPage.column.listener', 'Listener'),
 								key: 'listener',
 								render: (_, context) => (
 									<Link
@@ -321,32 +366,32 @@ function TrafficRoutesEditorPage() {
 								)
 							},
 							{
-								title: 'Match',
+								title: t('trafficRoutes.shared.column.match', 'Match'),
 								key: 'match',
 								render: (_, context) =>
 									context.kind === 'http' ? httpPathSummary(context.route) : 'TCP'
 							},
 							{
-								title: 'Backends',
+								title: t('trafficRoutes.shared.column.backends', 'Backends'),
 								key: 'backends',
-								render: (_, context) => backendListSummary(context.route.backends)
+								render: (_, context) => backendListSummary(t, context.route.backends)
 							},
 							{
 								key: 'actions',
 								align: 'right',
 								render: (_, context) => (
 									<div className="row-actions">
-										<Tooltip content="Edit route">
+										<Tooltip content={t('trafficRoutes.shared.editRoute', 'Edit route')}>
 											<Button
-												aria-label="Edit route"
+												aria-label={t('trafficRoutes.shared.editRoute', 'Edit route')}
 												icon={<Pencil size={16} />}
 												onClick={() => openEditRoute(context)}
 											/>
 										</Tooltip>
-										<Tooltip content="Delete route">
+										<Tooltip content={t('trafficRoutes.shared.deleteRoute', 'Delete route')}>
 											<Button
 												danger
-												aria-label="Delete route"
+												aria-label={t('trafficRoutes.shared.deleteRoute', 'Delete route')}
 												icon={<Trash2 size={16} />}
 												disabled={update.isPending}
 												onClick={() => setDeletingRoute(context)}
@@ -387,9 +432,9 @@ function TrafficRoutesEditorPage() {
 			) : null}
 			{deletingRoute ? (
 				<ConfirmDialog
-					title="Delete route?"
+					title={t('trafficRoutes.deleteDialog.title', 'Delete route?')}
 					destructive
-					confirmLabel="Delete route"
+					confirmLabel={t('trafficRoutes.shared.deleteRoute', 'Delete route')}
 					confirmDisabled={update.isPending}
 					onCancel={() => setDeletingRoute(null)}
 					onConfirm={() =>
@@ -406,9 +451,12 @@ function TrafficRoutesEditorPage() {
 					}
 				>
 					<p>
-						Delete{' '}
-						<strong>{routeDisplayName(deletingRoute.route, deletingRoute.routeIndex)}</strong>?
-						Traffic matching this route will no longer reach its backends.
+						{t('trafficRoutes.deleteDialog.lead', 'Delete')}{' '}
+						<strong>{routeDisplayName(deletingRoute.route, deletingRoute.routeIndex)}</strong>
+						{t(
+							'trafficRoutes.deleteDialog.tail',
+							'? Traffic matching this route will no longer reach its backends.'
+						)}
 					</p>
 				</ConfirmDialog>
 			) : null}
@@ -417,6 +465,7 @@ function TrafficRoutesEditorPage() {
 }
 
 function GatewayRoutesEditorPage() {
+	const { t } = useI18n();
 	const runtime = useRuntimeInfo();
 	const hybrid = runtime.data?.ui.configStoreMode === 'hybrid';
 	const gatewayQuery = useConfigResourcesByKind('traffic.gateway');
@@ -458,8 +507,8 @@ function GatewayRoutesEditorPage() {
 		!(hybrid && (!editing?.resourceId || databaseRoute(editing.kind, editing.resourceId)));
 	const rawConfig = useRawGatewayConfig({ enabled: editingFileDiff });
 	const error = runtime.error ?? queries.find(query => query.error)?.error ?? rawConfig.error;
-	const httpGatewayOptions = gatewayReferenceOptions(gateways, 'http');
-	const tcpGatewayOptions = gatewayReferenceOptions(gateways, 'tcp');
+	const httpGatewayOptions = gatewayReferenceOptions(t, gateways, 'http');
+	const tcpGatewayOptions = gatewayReferenceOptions(t, gateways, 'tcp');
 	const hasGatewayOptions = Boolean(httpGatewayOptions.length || tcpGatewayOptions.length);
 	const saveError = upsertResource.error?.message ?? deleteResource.error?.message ?? null;
 	const saved = upsertResource.isSuccess || deleteResource.isSuccess;
@@ -491,8 +540,11 @@ function GatewayRoutesEditorPage() {
 	return (
 		<div className="page-stack">
 			<PageHeader
-				title="Traffic Routes"
-				description="Attach HTTP and TCP routes to traffic gateways."
+				title={t('trafficRoutes.shared.title', 'Traffic Routes')}
+				description={t(
+					'trafficRoutes.gatewayRoutesPage.description',
+					'Attach HTTP and TCP routes to traffic gateways.'
+				)}
 				actions={
 					<Button
 						type="primary"
@@ -500,33 +552,56 @@ function GatewayRoutesEditorPage() {
 						disabled={!hasGatewayOptions}
 						onClick={() => openAddRoute(httpGatewayOptions.length ? 'http' : 'tcp')}
 					>
-						Add route
+						{t('trafficRoutes.shared.addRoute', 'Add route')}
 					</Button>
 				}
 			/>
 
 			{saveError && !editing ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('trafficRoutes.shared.saveFailed', 'Save failed')}>
 					{saveError}
 				</StatusBanner>
 			) : null}
-			{saved ? <StatusBanner state="ok" title="Configuration saved" /> : null}
+			{saved ? (
+				<StatusBanner
+					state="ok"
+					title={t('trafficRoutes.shared.configurationSaved', 'Configuration saved')}
+				/>
+			) : null}
 
 			<Panel>
 				{isLoading ? (
-					<StatusBanner state="loading" title="Loading traffic routes" />
+					<StatusBanner
+						state="loading"
+						title={t('trafficRoutes.shared.loading', 'Loading traffic routes')}
+					/>
 				) : error ? (
-					<StatusBanner state="bad" title="Configuration API unavailable">
+					<StatusBanner
+						state="bad"
+						title={t('trafficRoutes.shared.configApiUnavailable', 'Configuration API unavailable')}
+					>
 						{error.message}
 					</StatusBanner>
 				) : forbidden ? (
-					<StatusBanner state="warn" title="Routes are hidden">
-						Your access does not include viewing traffic gateways and routes.
+					<StatusBanner
+						state="warn"
+						title={t('trafficRoutes.gatewayRoutesPage.routesHidden.title', 'Routes are hidden')}
+					>
+						{t(
+							'trafficRoutes.gatewayRoutesPage.routesHidden.body',
+							'Your access does not include viewing traffic gateways and routes.'
+						)}
 					</StatusBanner>
 				) : !hasGatewayOptions ? (
 					<EmptyState
-						title="No traffic gateways configured"
-						description="Add a gateway before attaching routes."
+						title={t(
+							'trafficRoutes.gatewayRoutesPage.emptyNoGateways.title',
+							'No traffic gateways configured'
+						)}
+						description={t(
+							'trafficRoutes.gatewayRoutesPage.emptyNoGateways.description',
+							'Add a gateway before attaching routes.'
+						)}
 						action={
 							<ButtonLink
 								color="primary"
@@ -534,21 +609,24 @@ function GatewayRoutesEditorPage() {
 								icon={<RouteIcon size={16} />}
 								to="/traffic/gateways"
 							>
-								Manage gateways
+								{t('trafficRoutes.shared.manageGateways', 'Manage gateways')}
 							</ButtonLink>
 						}
 					/>
 				) : !routes.length ? (
 					<EmptyState
-						title="No traffic routes configured"
-						description="Attach a route to a gateway."
+						title={t('trafficRoutes.shared.empty.title', 'No traffic routes configured')}
+						description={t(
+							'trafficRoutes.gatewayRoutesPage.emptyRoutes.description',
+							'Attach a route to a gateway.'
+						)}
 						action={
 							<Button
 								type="primary"
 								icon={<RouteIcon size={16} />}
 								onClick={() => openAddRoute(httpGatewayOptions.length ? 'http' : 'tcp')}
 							>
-								Add route
+								{t('trafficRoutes.shared.addRoute', 'Add route')}
 							</Button>
 						}
 					/>
@@ -560,32 +638,33 @@ function GatewayRoutesEditorPage() {
 						pagination={false}
 						columns={[
 							{
-								title: 'Name',
+								title: t('trafficRoutes.shared.column.name', 'Name'),
 								key: 'name',
 								render: (_, row) => (
 									<strong>{routeDisplayName(row.route, row.routeIndex ?? 0)}</strong>
 								)
 							},
 							{
-								title: 'Kind',
+								title: t('trafficRoutes.gatewayRoutesPage.column.kind', 'Kind'),
 								key: 'kind',
 								render: (_, row) => <Tag>{row.kind.toUpperCase()}</Tag>
 							},
 							{
-								title: 'Gateway',
+								title: t('trafficRoutes.gatewayRoutesPage.column.gateway', 'Gateway'),
 								key: 'gateway',
 								render: (_, row) =>
-									effectiveGatewayRouteRef(row.route, gateways, row.kind) || 'Unassigned'
+									effectiveGatewayRouteRef(row.route, gateways, row.kind) ||
+									t('trafficRoutes.gatewayRoutesPage.unassigned', 'Unassigned')
 							},
 							{
-								title: 'Match',
+								title: t('trafficRoutes.shared.column.match', 'Match'),
 								key: 'match',
 								render: (_, row) => (row.kind === 'http' ? httpPathSummary(row.route) : 'TCP')
 							},
 							{
-								title: 'Backends',
+								title: t('trafficRoutes.shared.column.backends', 'Backends'),
 								key: 'backends',
-								render: (_, row) => backendListSummary(row.route.backends)
+								render: (_, row) => backendListSummary(t, row.route.backends)
 							},
 							{
 								key: 'actions',
@@ -595,12 +674,15 @@ function GatewayRoutesEditorPage() {
 										<Tooltip
 											content={
 												resourceId
-													? 'Edit route'
-													: 'Unnamed routes must be edited in raw configuration'
+													? t('trafficRoutes.shared.editRoute', 'Edit route')
+													: t(
+															'trafficRoutes.gatewayRoutesPage.unnamedEditHint',
+															'Unnamed routes must be edited in raw configuration'
+														)
 											}
 										>
 											<Button
-												aria-label="Edit route"
+												aria-label={t('trafficRoutes.shared.editRoute', 'Edit route')}
 												icon={<Pencil size={16} />}
 												disabled={!resourceId}
 												onClick={() =>
@@ -616,15 +698,21 @@ function GatewayRoutesEditorPage() {
 										<Tooltip
 											content={
 												!resourceId
-													? 'Unnamed routes must be deleted in raw configuration'
+													? t(
+															'trafficRoutes.gatewayRoutesPage.unnamedDeleteHint',
+															'Unnamed routes must be deleted in raw configuration'
+														)
 													: hybrid && !databaseRoute(kind, resourceId)
-														? 'File-owned routes cannot be deleted here'
-														: 'Delete route'
+														? t(
+																'trafficRoutes.gatewayRoutesPage.fileOwnedDeleteHint',
+																'File-owned routes cannot be deleted here'
+															)
+														: t('trafficRoutes.shared.deleteRoute', 'Delete route')
 											}
 										>
 											<Button
 												danger
-												aria-label="Delete route"
+												aria-label={t('trafficRoutes.shared.deleteRoute', 'Delete route')}
 												icon={<Trash2 size={16} />}
 												disabled={!resourceId || (hybrid && !databaseRoute(kind, resourceId))}
 												onClick={() => {
@@ -714,9 +802,10 @@ function GatewayRouteEditor(props: {
 		route: LocalAttachedGatewayRoute;
 	}) => void;
 }) {
+	const { t } = useI18n();
 	const [kind, setKind] = useState<RouteKind>(props.editing.kind);
 	const [route, setRoute] = useState<LocalAttachedGatewayRoute>(props.editing.route);
-	const gatewayOptions = gatewayReferenceOptions(props.gateways, kind);
+	const gatewayOptions = gatewayReferenceOptions(t, props.gateways, kind);
 	const [gateway, setGateway] = useState(
 		effectiveGatewayRouteRef(props.editing.route, props.gateways, kind)
 	);
@@ -753,8 +842,8 @@ function GatewayRouteEditor(props: {
 		<Drawer
 			title={
 				props.editing.resourceId || typeof props.editing.routeIndex === 'number'
-					? 'Edit route'
-					: 'Add route'
+					? t('trafficRoutes.shared.editRoute', 'Edit route')
+					: t('trafficRoutes.shared.addRoute', 'Add route')
 			}
 			onClose={props.onCancel}
 			error={props.saveError}
@@ -780,8 +869,8 @@ function GatewayRouteEditor(props: {
 								}
 							: undefined
 					}
-					diffTitle="Route config diff"
-					saveLabel="Save route"
+					diffTitle={t('trafficRoutes.shared.routeConfigDiff', 'Route config diff')}
+					saveLabel={t('trafficRoutes.shared.saveRoute', 'Save route')}
 					saving={props.saving}
 					onCancel={props.onCancel}
 					onSave={save}
@@ -809,9 +898,12 @@ function GatewayRouteEditor(props: {
 			{multipleGateways ? <UnsupportedInForm supports="routes attached to one gateway" /> : null}
 			<div className="route-editor-stack">
 				{!props.editing.resourceId && typeof props.editing.routeIndex !== 'number' ? (
-					<FieldGroup label="Kind" tooltip="Route protocol family.">
+					<FieldGroup
+						label={t('trafficRoutes.gatewayRouteEditor.kind.label', 'Kind')}
+						tooltip={t('trafficRoutes.gatewayRouteEditor.kind.tooltip', 'Route protocol family.')}
+					>
 						<EnumSelector
-							ariaLabel="Route kind"
+							ariaLabel={t('trafficRoutes.gatewayRouteEditor.kind.aria', 'Route kind')}
 							value={kind}
 							options={[
 								{ value: 'http', label: 'HTTP' },
@@ -819,7 +911,7 @@ function GatewayRouteEditor(props: {
 							]}
 							onChange={value => {
 								const nextKind = value as RouteKind;
-								const nextOptions = gatewayReferenceOptions(props.gateways, nextKind);
+								const nextOptions = gatewayReferenceOptions(t, props.gateways, nextKind);
 								setKind(nextKind);
 								setGateway(nextOptions[0]?.value ?? '');
 								setRoute(makeRoute(nextKind) as LocalAttachedGatewayRoute);
@@ -829,13 +921,16 @@ function GatewayRouteEditor(props: {
 					</FieldGroup>
 				) : null}
 				<FieldGroup
-					label="Gateway"
+					label={t('trafficRoutes.shared.field.gateway', 'Gateway')}
 					path="gateways"
 					missing={!gateway}
-					tooltip="Gateway or gateway listener that owns this route."
+					tooltip={t(
+						'trafficRoutes.gatewayRouteEditor.gateway.tooltip',
+						'Gateway or gateway listener that owns this route.'
+					)}
 				>
 					<Dropdown
-						ariaLabel="Gateway"
+						ariaLabel={t('trafficRoutes.shared.field.gateway', 'Gateway')}
 						value={gateway}
 						options={gatewayOptions}
 						onChange={setGateway}
@@ -844,7 +939,7 @@ function GatewayRouteEditor(props: {
 
 				<div className="form-grid">
 					<Field
-						label="Name"
+						label={t('trafficRoutes.shared.field.name', 'Name')}
 						path="name"
 						missing={!route.name?.trim()}
 						tooltip={
@@ -860,7 +955,7 @@ function GatewayRouteEditor(props: {
 						/>
 					</Field>
 					<Field
-						label="Hostnames"
+						label={t('trafficRoutes.shared.field.hostnames', 'Hostnames')}
 						path="hostnames"
 						tooltip={
 							kind === 'http'
@@ -900,7 +995,7 @@ function GatewayRouteEditor(props: {
 				/>
 
 				<TrafficPolicySection
-					title="Route policies"
+					title={t('trafficRoutes.shared.routePolicies', 'Route policies')}
 					schemaRoot={kind === 'http' ? 'FilterOrPolicy' : 'TCPFilterOrPolicy'}
 					policies={route.policies as Record<string, unknown> | null | undefined}
 					onChange={policies => setRoute({ ...route, policies })}
@@ -937,6 +1032,7 @@ function RouteEditor(props: {
 		route: TrafficRoute | TrafficTcpRoute;
 	}) => void;
 }) {
+	const { t } = useI18n();
 	const [listenerKey, setListenerKey] = useState(
 		`${props.editing.bindIndex}:${props.editing.listenerIndex}`
 	);
@@ -968,7 +1064,11 @@ function RouteEditor(props: {
 
 	return (
 		<Drawer
-			title={typeof props.editing.routeIndex === 'number' ? 'Edit route' : 'Add route'}
+			title={
+				typeof props.editing.routeIndex === 'number'
+					? t('trafficRoutes.shared.editRoute', 'Edit route')
+					: t('trafficRoutes.shared.addRoute', 'Add route')
+			}
 			onClose={props.onCancel}
 			error={props.saveError}
 			raw={{
@@ -985,8 +1085,8 @@ function RouteEditor(props: {
 			footer={requestClose => (
 				<ConfigDiffSaveActions
 					config={props.config}
-					diffTitle="Route config diff"
-					saveLabel="Save route"
+					diffTitle={t('trafficRoutes.shared.routeConfigDiff', 'Route config diff')}
+					saveLabel={t('trafficRoutes.shared.saveRoute', 'Save route')}
 					saving={props.saving}
 					onCancel={requestClose}
 					onSave={save}
@@ -1008,12 +1108,15 @@ function RouteEditor(props: {
 			<div className="route-editor-stack">
 				{typeof props.editing.routeIndex !== 'number' ? (
 					<FieldGroup
-						label="Listener"
-						tooltip="Listener that owns this route."
+						label={t('trafficRoutes.shared.field.listener', 'Listener')}
+						tooltip={t(
+							'trafficRoutes.routeEditor.listener.tooltip',
+							'Listener that owns this route.'
+						)}
 						missing={!selectedListener}
 					>
 						<Dropdown
-							ariaLabel="Listener"
+							ariaLabel={t('trafficRoutes.shared.field.listener', 'Listener')}
 							value={listenerKey}
 							options={props.listeners.map(item => ({
 								value: `${item.bindIndex}:${item.listenerIndex}`,
@@ -1035,7 +1138,7 @@ function RouteEditor(props: {
 
 				<div className="form-grid">
 					<Field
-						label="Name"
+						label={t('trafficRoutes.shared.field.name', 'Name')}
 						path="name"
 						tooltip={
 							effectiveKind === 'http'
@@ -1050,7 +1153,7 @@ function RouteEditor(props: {
 						/>
 					</Field>
 					<Field
-						label="Hostnames"
+						label={t('trafficRoutes.shared.field.hostnames', 'Hostnames')}
 						path="hostnames"
 						tooltip={props.help.field<TrafficRoute>(
 							'LocalRoute',
@@ -1078,7 +1181,7 @@ function RouteEditor(props: {
 				/>
 
 				<TrafficPolicySection
-					title="Route policies"
+					title={t('trafficRoutes.shared.routePolicies', 'Route policies')}
 					schemaRoot={effectiveKind === 'http' ? 'FilterOrPolicy' : 'TCPFilterOrPolicy'}
 					policies={route.policies as Record<string, unknown> | null | undefined}
 					onChange={policies => setRoute({ ...route, policies })}
@@ -1093,6 +1196,7 @@ function HttpMatchEditor(props: {
 	help: SchemaHelp;
 	onChange: (route: TrafficRoute) => void;
 }) {
+	const { t } = useI18n();
 	const first = props.route.matches?.[0] ?? { path: { pathPrefix: '/' } };
 	const path = first.path && first.path !== 'invalid' ? first.path : { pathPrefix: '/' };
 	const pathType = 'regex' in path ? 'regex' : 'exact' in path ? 'exact' : 'pathPrefix';
@@ -1107,16 +1211,16 @@ function HttpMatchEditor(props: {
 		<>
 			<div className="form-grid">
 				<FieldGroup
-					label="Path match"
+					label={t('trafficRoutes.httpMatchEditor.pathMatch.label', 'Path match')}
 					path="matches.0.path"
 					tooltip={props.help.field<GeneratedRouteMatch>('RouteMatch', 'path')}
 				>
 					<EnumSelector
-						ariaLabel="Path match"
+						ariaLabel={t('trafficRoutes.httpMatchEditor.pathMatch.label', 'Path match')}
 						value={pathType}
 						options={pathTypes.map(value => ({
 							value,
-							label: pathLabel(value)
+							label: pathLabel(t, value)
 						}))}
 						schema={props.help.node(['$defs', 'RouteMatch', 'properties', 'path'])}
 						onChange={value =>
@@ -1128,7 +1232,7 @@ function HttpMatchEditor(props: {
 					/>
 				</FieldGroup>
 				<Field
-					label="Path"
+					label={t('trafficRoutes.shared.field.path', 'Path')}
 					path="matches.0.path"
 					tooltip={props.help.field<GeneratedRouteMatch>('RouteMatch', 'path')}
 				>
@@ -1144,7 +1248,7 @@ function HttpMatchEditor(props: {
 					/>
 				</Field>
 				<Field
-					label="Method"
+					label={t('trafficRoutes.shared.field.method', 'Method')}
 					path="matches.0.method"
 					tooltip={props.help.field<GeneratedRouteMatch>('RouteMatch', 'method')}
 				>
@@ -1173,20 +1277,26 @@ function HeaderConditionsEditor(props: {
 	headers: HeaderMatch[];
 	onChange: (headers: HeaderMatch[]) => void;
 }) {
+	const { t } = useI18n();
 	const rows = useRowKeys(props.headers.length);
 	return (
 		<div className="traffic-match-editor">
 			<div className="traffic-match-editor-header">
 				<div>
-					<h4>Headers</h4>
-					<p>Every listed header condition must match.</p>
+					<h4>{t('trafficRoutes.headerConditionsEditor.title', 'Headers')}</h4>
+					<p>
+						{t(
+							'trafficRoutes.headerConditionsEditor.hint',
+							'Every listed header condition must match.'
+						)}
+					</p>
 				</div>
 				<Button
 					size="small"
 					icon={<Plus size={16} />}
 					onClick={() => props.onChange([...props.headers, { name: '', value: { exact: '' } }])}
 				>
-					Add header
+					{t('trafficRoutes.headerConditionsEditor.addHeader', 'Add header')}
 				</Button>
 			</div>
 			{props.headers.length ? (
@@ -1208,7 +1318,9 @@ function HeaderConditionsEditor(props: {
 					))}
 				</div>
 			) : (
-				<div className="empty-inline">No header conditions.</div>
+				<div className="empty-inline">
+					{t('trafficRoutes.headerConditionsEditor.empty', 'No header conditions.')}
+				</div>
 			)}
 		</div>
 	);
@@ -1219,6 +1331,7 @@ function HeaderConditionRow(props: {
 	onChange: (header: HeaderMatch) => void;
 	onRemove: () => void;
 }) {
+	const { t } = useI18n();
 	const { mode, text } = matchValueParts(props.header.value);
 	const setMode = (regex: boolean) =>
 		props.onChange({
@@ -1235,26 +1348,30 @@ function HeaderConditionRow(props: {
 		<div className="header-match-row">
 			<div className="condition-inputs">
 				<Input
-					aria-label="Header name"
+					aria-label={t('trafficRoutes.headerConditionRow.name', 'Header name')}
 					value={props.header.name}
 					onChange={event => props.onChange({ ...props.header, name: event.target.value })}
-					placeholder="Header name"
+					placeholder={t('trafficRoutes.headerConditionRow.name', 'Header name')}
 				/>
 				<Input
-					aria-label="Header value"
+					aria-label={t('trafficRoutes.headerConditionRow.value', 'Header value')}
 					value={text}
 					onChange={event => setText(event.target.value)}
-					placeholder={mode === 'regex' ? 'Regex value' : 'Exact value'}
+					placeholder={
+						mode === 'regex'
+							? t('trafficRoutes.shared.regexValue', 'Regex value')
+							: t('trafficRoutes.shared.exactValue', 'Exact value')
+					}
 				/>
 			</div>
 			<div className="condition-actions">
 				<Checkbox checked={mode === 'regex'} onChange={event => setMode(event.target.checked)}>
-					Regex
+					{t('trafficRoutes.shared.regex', 'Regex')}
 				</Checkbox>
-				<Tooltip content="Remove header condition">
+				<Tooltip content={t('trafficRoutes.headerConditionRow.remove', 'Remove header condition')}>
 					<Button
 						danger
-						aria-label="Remove header condition"
+						aria-label={t('trafficRoutes.headerConditionRow.remove', 'Remove header condition')}
 						icon={<Trash2 size={15} />}
 						onClick={props.onRemove}
 					/>
@@ -1268,20 +1385,26 @@ function QueryConditionsEditor(props: {
 	query: QueryMatch[];
 	onChange: (query: QueryMatch[]) => void;
 }) {
+	const { t } = useI18n();
 	const rows = useRowKeys(props.query.length);
 	return (
 		<div className="traffic-match-editor">
 			<div className="traffic-match-editor-header">
 				<div>
-					<h4>Query</h4>
-					<p>Every listed query condition must match.</p>
+					<h4>{t('trafficRoutes.queryConditionsEditor.title', 'Query')}</h4>
+					<p>
+						{t(
+							'trafficRoutes.queryConditionsEditor.hint',
+							'Every listed query condition must match.'
+						)}
+					</p>
 				</div>
 				<Button
 					size="small"
 					icon={<Plus size={16} />}
 					onClick={() => props.onChange([...props.query, { name: '', value: { exact: '' } }])}
 				>
-					Add query
+					{t('trafficRoutes.queryConditionsEditor.addQuery', 'Add query')}
 				</Button>
 			</div>
 			{props.query.length ? (
@@ -1303,7 +1426,9 @@ function QueryConditionsEditor(props: {
 					))}
 				</div>
 			) : (
-				<div className="empty-inline">No query conditions.</div>
+				<div className="empty-inline">
+					{t('trafficRoutes.queryConditionsEditor.empty', 'No query conditions.')}
+				</div>
 			)}
 		</div>
 	);
@@ -1314,6 +1439,7 @@ function QueryConditionRow(props: {
 	onChange: (query: QueryMatch) => void;
 	onRemove: () => void;
 }) {
+	const { t } = useI18n();
 	const { mode, text } = matchValueParts(props.query.value);
 	const setMode = (regex: boolean) =>
 		props.onChange({
@@ -1330,26 +1456,30 @@ function QueryConditionRow(props: {
 		<div className="header-match-row">
 			<div className="condition-inputs">
 				<Input
-					aria-label="Query name"
+					aria-label={t('trafficRoutes.queryConditionRow.name', 'Query name')}
 					value={props.query.name}
 					onChange={event => props.onChange({ ...props.query, name: event.target.value })}
-					placeholder="Query name"
+					placeholder={t('trafficRoutes.queryConditionRow.name', 'Query name')}
 				/>
 				<Input
-					aria-label="Query value"
+					aria-label={t('trafficRoutes.queryConditionRow.value', 'Query value')}
 					value={text}
 					onChange={event => setText(event.target.value)}
-					placeholder={mode === 'regex' ? 'Regex value' : 'Exact value'}
+					placeholder={
+						mode === 'regex'
+							? t('trafficRoutes.shared.regexValue', 'Regex value')
+							: t('trafficRoutes.shared.exactValue', 'Exact value')
+					}
 				/>
 			</div>
 			<div className="condition-actions">
 				<Checkbox checked={mode === 'regex'} onChange={event => setMode(event.target.checked)}>
-					Regex
+					{t('trafficRoutes.shared.regex', 'Regex')}
 				</Checkbox>
-				<Tooltip content="Remove query condition">
+				<Tooltip content={t('trafficRoutes.queryConditionRow.remove', 'Remove query condition')}>
 					<Button
 						danger
-						aria-label="Remove query condition"
+						aria-label={t('trafficRoutes.queryConditionRow.remove', 'Remove query condition')}
 						icon={<Trash2 size={15} />}
 						onClick={props.onRemove}
 					/>
@@ -1374,20 +1504,26 @@ function RouteBackendsEditor(props: {
 	backends: TrafficBackend[];
 	onChange: (backends: TrafficBackend[]) => void;
 }) {
+	const { t } = useI18n();
 	const rows = useRowKeys(props.backends.length);
 	return (
 		<div className="traffic-backend-editor">
 			<div className="traffic-match-editor-header">
 				<div>
-					<h4>Backends</h4>
-					<p>Traffic that matches this route is forwarded to these targets.</p>
+					<h4>{t('trafficRoutes.backendsEditor.title', 'Backends')}</h4>
+					<p>
+						{t(
+							'trafficRoutes.backendsEditor.hint',
+							'Traffic that matches this route is forwarded to these targets.'
+						)}
+					</p>
 				</div>
 				<Button
 					size="small"
 					icon={<Plus size={16} />}
 					onClick={() => props.onChange([...props.backends, makeBackend(props.kind, 'host')])}
 				>
-					Add backend
+					{t('trafficRoutes.backendsEditor.addBackend', 'Add backend')}
 				</Button>
 			</div>
 			{props.backends.length ? (
@@ -1412,7 +1548,9 @@ function RouteBackendsEditor(props: {
 					))}
 				</div>
 			) : (
-				<div className="empty-inline">No backends configured.</div>
+				<div className="empty-inline">
+					{t('trafficRoutes.backendsEditor.empty', 'No backends configured.')}
+				</div>
 			)}
 		</div>
 	);
@@ -1427,6 +1565,7 @@ function RouteBackendRow(props: {
 	onChange: (backend: TrafficBackend) => void;
 	onRemove: () => void;
 }) {
+	const { t } = useI18n();
 	const type = editableBackendKind(props.backend);
 	if (!type || (props.kind === 'tcp' && (type === 'dynamic' || type === 'routeGroup'))) {
 		return <UnsupportedInForm supports="the backend types it lists" />;
@@ -1440,15 +1579,15 @@ function RouteBackendRow(props: {
 			<div className="route-backend-main">
 				<div className="route-backend-inputs">
 					<FieldGroup
-						label="Target type"
+						label={t('trafficRoutes.routeBackendRow.targetType', 'Target type')}
 						tooltip={props.help.definition(
 							props.kind === 'http' ? 'LocalRouteBackend' : 'LocalTCPRouteBackend'
 						)}
 					>
 						<EnumSelector
-							ariaLabel="Backend target type"
+							ariaLabel={t('trafficRoutes.routeBackendRow.targetTypeAria', 'Backend target type')}
 							value={type}
-							options={backendKindOptions(props.kind)}
+							options={backendKindOptions(t, props.kind)}
 							schema={props.help.node([
 								'$defs',
 								props.kind === 'http' ? 'LocalRouteBackend' : 'LocalTCPRouteBackend'
@@ -1457,7 +1596,7 @@ function RouteBackendRow(props: {
 						/>
 					</FieldGroup>
 					<Field
-						label="Weight"
+						label={t('trafficRoutes.shared.field.weight', 'Weight')}
 						path={`${props.path}.weight`}
 						tooltip={
 							props.kind === 'http'
@@ -1488,7 +1627,7 @@ function RouteBackendRow(props: {
 					onChange={props.onChange}
 				/>
 				<TrafficPolicySection
-					title="Backend policies"
+					title={t('trafficRoutes.shared.backendPolicies', 'Backend policies')}
 					schemaRoot={policyRoot}
 					policies={backendPolicies(backend)}
 					onChange={policies =>
@@ -1496,10 +1635,10 @@ function RouteBackendRow(props: {
 					}
 				/>
 			</div>
-			<Tooltip content="Remove backend">
+			<Tooltip content={t('trafficRoutes.routeBackendRow.remove', 'Remove backend')}>
 				<Button
 					danger
-					aria-label="Remove backend"
+					aria-label={t('trafficRoutes.routeBackendRow.remove', 'Remove backend')}
 					icon={<Trash2 size={15} />}
 					onClick={props.onRemove}
 				/>
@@ -1516,11 +1655,12 @@ function BackendTargetFields(props: {
 	help: SchemaHelp;
 	onChange: (backend: TrafficBackend) => void;
 }) {
+	const { t } = useI18n();
 	if (props.targetKind === 'host' && isHostBackend(props.backend)) {
 		return (
 			<div className="route-backend-target-grid single">
 				<Field
-					label="Host"
+					label={t('trafficRoutes.shared.field.host', 'Host')}
 					path={`${props.path}.host`}
 					tooltip={
 						props.kind === 'http'
@@ -1549,7 +1689,7 @@ function BackendTargetFields(props: {
 		return (
 			<div className="route-backend-target-grid single">
 				<Field
-					label="Backend reference"
+					label={t('trafficRoutes.shared.field.backendReference', 'Backend reference')}
 					path={`${props.path}.backend`}
 					tooltip={
 						props.kind === 'http'
@@ -1579,7 +1719,10 @@ function BackendTargetFields(props: {
 		const serviceName = splitServiceName(service.name);
 		return (
 			<div className="route-backend-target-grid service">
-				<Field label="Namespace" path={`${props.path}.service.name`}>
+				<Field
+					label={t('trafficRoutes.shared.field.namespace', 'Namespace')}
+					path={`${props.path}.service.name`}
+				>
 					<Input
 						value={serviceName.namespace}
 						onChange={event =>
@@ -1596,7 +1739,10 @@ function BackendTargetFields(props: {
 						placeholder="default"
 					/>
 				</Field>
-				<Field label="Hostname" path={`${props.path}.service.name`}>
+				<Field
+					label={t('trafficRoutes.shared.field.hostname', 'Hostname')}
+					path={`${props.path}.service.name`}
+				>
 					<Input
 						value={serviceName.hostname}
 						onChange={event =>
@@ -1613,7 +1759,10 @@ function BackendTargetFields(props: {
 						placeholder="api"
 					/>
 				</Field>
-				<Field label="Port" path={`${props.path}.service.port`}>
+				<Field
+					label={t('trafficRoutes.shared.field.port', 'Port')}
+					path={`${props.path}.service.port`}
+				>
 					<InputNumber
 						min={1}
 						max={65535}
@@ -1638,7 +1787,10 @@ function BackendTargetFields(props: {
 	if (props.targetKind === 'routeGroup' && isRouteGroupBackend(props.backend)) {
 		return (
 			<div className="route-backend-target-grid single">
-				<Field label="Route group" path={`${props.path}.routeGroup`}>
+				<Field
+					label={t('trafficRoutes.shared.field.routeGroup', 'Route group')}
+					path={`${props.path}.routeGroup`}
+				>
 					<Input
 						value={props.backend.routeGroup}
 						onChange={event =>
@@ -1658,7 +1810,12 @@ function BackendTargetFields(props: {
 
 	if (props.targetKind === 'dynamic') {
 		return (
-			<div className="empty-inline">Dynamic backend selection is enabled for this backend.</div>
+			<div className="empty-inline">
+				{t(
+					'trafficRoutes.backendTargetFields.dynamicHint',
+					'Dynamic backend selection is enabled for this backend.'
+				)}
+			</div>
 		);
 	}
 
@@ -1695,17 +1852,25 @@ function cleanBackend(backend: TrafficRouteBackend | TrafficTcpRouteBackend) {
 	return editableBackendKind(backend) ? cleanBackendCommon(backend) : backend;
 }
 
-function backendKindOptions(kind: RouteKind): Array<EnumSelectorOption<EditableBackendKind>> {
+// Backend target kinds are rendered by EnumSelector; `value` stays the schema
+// enum while `label` is translated for display.
+function backendKindOptions(
+	t: (key: string, fallback: string, vars?: Record<string, string | number>) => string,
+	kind: RouteKind
+): Array<EnumSelectorOption<EditableBackendKind>> {
 	const base: Array<EnumSelectorOption<EditableBackendKind>> = [
-		{ value: 'host', label: 'Host' },
-		{ value: 'service', label: 'Service' },
-		{ value: 'backend', label: 'Backend reference' }
+		{ value: 'host', label: t('trafficRoutes.backendKind.host', 'Host') },
+		{ value: 'service', label: t('trafficRoutes.backendKind.service', 'Service') },
+		{
+			value: 'backend',
+			label: t('trafficRoutes.shared.field.backendReference', 'Backend reference')
+		}
 	];
 	if (kind === 'tcp') return base;
 	return [
 		...base,
-		{ value: 'dynamic', label: 'Dynamic' },
-		{ value: 'routeGroup', label: 'Route group' }
+		{ value: 'dynamic', label: t('trafficRoutes.backendKind.dynamic', 'Dynamic') },
+		{ value: 'routeGroup', label: t('trafficRoutes.shared.field.routeGroup', 'Route group') }
 	];
 }
 
@@ -1858,9 +2023,10 @@ function cleanHttpMatch(match: HttpMatch): HttpMatch {
 }
 
 function backendListSummary(
+	t: (key: string, fallback: string, vars?: Record<string, string | number>) => string,
 	backends: Array<TrafficRouteBackend | TrafficTcpRouteBackend> | null | undefined
 ) {
-	if (!backends?.length) return 'No backends';
+	if (!backends?.length) return t('trafficRoutes.shared.noBackends', 'No backends');
 	return backends.map(backendSummary).join(', ');
 }
 
@@ -1926,7 +2092,11 @@ function routeSearchValue(context: ReturnType<typeof routeContexts>[number]) {
 	return `${context.bindIndex}:${context.listenerIndex}:${context.kind}:${context.routeIndex}`;
 }
 
-function gatewayReferenceOptions(gateways: Record<string, TrafficGateway>, kind: RouteKind) {
+function gatewayReferenceOptions(
+	t: (key: string, fallback: string, vars?: Record<string, string | number>) => string,
+	gateways: Record<string, TrafficGateway>,
+	kind: RouteKind
+) {
 	return Object.entries(gateways).flatMap(([name, gateway]) => {
 		const listeners = gateway.listeners ?? [];
 		if (!listeners.length) {
@@ -1935,7 +2105,9 @@ function gatewayReferenceOptions(gateways: Record<string, TrafficGateway>, kind:
 				{
 					value: name,
 					label: name,
-					description: gateway.port ? `Port ${gateway.port}` : undefined
+					description: gateway.port
+						? t('trafficRoutes.gatewayOption.port', 'Port {port}', { port: gateway.port })
+						: undefined
 				}
 			];
 		}
@@ -1944,8 +2116,13 @@ function gatewayReferenceOptions(gateways: Record<string, TrafficGateway>, kind:
 		return [
 			{
 				value: name,
-				label: `${name} (all ${kind.toUpperCase()} listeners)`,
-				description: gateway.port ? `Port ${gateway.port}` : undefined
+				label: t('trafficRoutes.gatewayOption.allListeners', '{name} (all {kind} listeners)', {
+					name,
+					kind: kind.toUpperCase()
+				}),
+				description: gateway.port
+					? t('trafficRoutes.gatewayOption.port', 'Port {port}', { port: gateway.port })
+					: undefined
 			},
 			...compatibleListeners.map(listener => {
 				const listenerIndex = listeners.indexOf(listener);
@@ -2039,10 +2216,13 @@ function writeTrafficRouteSearch(
 	else window.history.pushState(null, '', target);
 }
 
-function pathLabel(value: string) {
-	if (value === 'pathPrefix') return 'Prefix';
-	if (value === 'exact') return 'Exact';
-	return 'Regex';
+function pathLabel(
+	t: (key: string, fallback: string, vars?: Record<string, string | number>) => string,
+	value: string
+) {
+	if (value === 'pathPrefix') return t('trafficRoutes.pathKind.pathPrefix', 'Prefix');
+	if (value === 'exact') return t('trafficRoutes.pathKind.exact', 'Exact');
+	return t('trafficRoutes.pathKind.regex', 'Regex');
 }
 
 function splitList(value: string) {

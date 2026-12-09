@@ -16,6 +16,7 @@ import {
 	useRuntimeInfo,
 	useUpsertPolicyResource
 } from '@/hooks';
+import { useI18n } from '@/i18n';
 import { mcpResourceId, splitMcpResourceId } from '@/mcp';
 import { PolicyDrawer } from '@/policies/PolicyDrawer';
 import { policyEnabled, policySummary, titleFromKey } from '@/policies/policyUtils';
@@ -24,9 +25,10 @@ import type { PolicyKey } from '@/policies/types';
 import { useSchemaHelp } from '@/schemaHelp';
 import type { GatewayConfig } from '@/types';
 
-const llmPolicySections: Array<{ title: string; keys: PolicyKey[] }> = [
+const llmPolicySections: Array<{ title: string; titleKey: string; keys: PolicyKey[] }> = [
 	{
 		title: 'Access',
+		titleKey: 'policies.llm.section.access',
 		keys: [
 			'cors',
 			'apiKey',
@@ -37,26 +39,44 @@ const llmPolicySections: Array<{ title: string; keys: PolicyKey[] }> = [
 			'extAuthz'
 		] as PolicyKey[]
 	},
-	{ title: 'Safety', keys: ['guardrails'] as PolicyKey[] },
+	{ title: 'Safety', titleKey: 'policies.llm.section.safety', keys: ['guardrails'] as PolicyKey[] },
 	{
 		title: 'Traffic Shaping',
+		titleKey: 'policies.llm.section.trafficShaping',
 		keys: ['localRateLimit', 'remoteRateLimit'] as PolicyKey[]
 	},
-	{ title: 'Mutation', keys: ['transformations', 'extProc'] as PolicyKey[] }
+	{
+		title: 'Mutation',
+		titleKey: 'policies.llm.section.mutation',
+		keys: ['transformations', 'extProc'] as PolicyKey[]
+	}
 ];
 
 export function PoliciesPage() {
+	const { t } = useI18n();
 	return (
 		<PolicyCatalogPage
-			title="LLM Policies"
-			description="Configure top-level behavior that applies before model-specific routing."
+			title={t('policies.llm.title', 'LLM Policies')}
+			description={t(
+				'policies.llm.description',
+				'Configure top-level behavior that applies before model-specific routing.'
+			)}
 			schemaRoot="LocalLLMPolicy"
 			resourceKind="llm.policy"
 			sections={llmPolicySections}
-			yamlDescription="Read-only view of LLM policies, including database-backed resources in hybrid mode."
+			yamlDescription={t(
+				'policies.llm.yamlDescription',
+				'Read-only view of LLM policies, including database-backed resources in hybrid mode.'
+			)}
 			managedLinks={{
-				apiKey: { to: '/llm/keys', summary: 'Managed on Virtual API Keys' },
-				guardrails: { to: '/llm/guardrails', summary: 'Managed on Guardrails' }
+				apiKey: {
+					to: '/llm/keys',
+					summary: t('policies.llm.managedOnKeys', 'Managed on Virtual API Keys')
+				},
+				guardrails: {
+					to: '/llm/guardrails',
+					summary: t('policies.llm.managedOnGuardrails', 'Managed on Guardrails')
+				}
 			}}
 			onSavePolicy={(next, key, value) => {
 				const llm = ensureLlm(next);
@@ -67,23 +87,31 @@ export function PoliciesPage() {
 	);
 }
 
-const mcpPolicySections: Array<{ title: string; keys: PolicyKey[] }> = [
+const mcpPolicySections: Array<{ title: string; titleKey: string; keys: PolicyKey[] }> = [
 	{
 		title: 'MCP',
+		titleKey: 'policies.mcp.section.mcp',
 		keys: ['mcpAuthentication', 'mcpAuthorization', 'mcpGuardrails'] as PolicyKey[]
 	},
 	{
 		title: 'Access',
+		titleKey: 'policies.mcp.section.access',
 		keys: ['authorization', 'cors', 'extAuthz', 'jwtAuth'] as PolicyKey[]
 	},
 	{
 		title: 'Traffic Shaping',
+		titleKey: 'policies.mcp.section.trafficShaping',
 		keys: ['localRateLimit', 'remoteRateLimit'] as PolicyKey[]
 	},
-	{ title: 'Mutation', keys: ['transformations', 'extProc'] as PolicyKey[] }
+	{
+		title: 'Mutation',
+		titleKey: 'policies.mcp.section.mutation',
+		keys: ['transformations', 'extProc'] as PolicyKey[]
+	}
 ];
 
 export function McpPoliciesPage() {
+	const { t } = useI18n();
 	const targetQuery = useConfigResourcesByKind('mcp.target');
 	const policyQuery = useConfigResourcesByKind('mcp.policy');
 	const settingsQuery = useConfigResourcesByKind('mcp.settings');
@@ -106,24 +134,31 @@ export function McpPoliciesPage() {
 	return (
 		<PolicyCatalogPage
 			key={endpoint ?? ''}
-			title="MCP Policies"
+			title={t('policies.mcp.title', 'MCP Policies')}
 			description={
 				endpoint
-					? `Policies for ${endpoint}. They replace shared policies; authorization rules add to them.`
+					? t(
+							'policies.mcp.descriptionEndpoint',
+							'Policies for {endpoint}. They replace shared policies; authorization rules add to them.',
+							{ endpoint }
+						)
 					: endpoints.length
-						? 'Policies shared by all MCP endpoints.'
-						: 'Configure top-level behavior for MCP gateway traffic.'
+						? t('policies.mcp.descriptionShared', 'Policies shared by all MCP endpoints.')
+						: t(
+								'policies.mcp.descriptionDefault',
+								'Configure top-level behavior for MCP gateway traffic.'
+							)
 			}
 			actions={
 				endpoints.length ? (
 					<div className="policy-scope">
-						<span>Applies to</span>
+						<span>{t('policies.mcp.appliesTo', 'Applies to')}</span>
 						<Dropdown
-							ariaLabel="Applies to"
+							ariaLabel={t('policies.mcp.appliesTo', 'Applies to')}
 							value={endpoint ?? ''}
 							searchable={endpoints.length > 8}
 							options={[
-								{ value: '', label: 'All endpoints' },
+								{ value: '', label: t('policies.mcp.allEndpoints', 'All endpoints') },
 								...endpoints.map(item => ({ value: item, label: item }))
 							]}
 							onChange={value => setEndpointParam(value || null)}
@@ -143,20 +178,36 @@ export function McpPoliciesPage() {
 					);
 				if (endpoint) {
 					if (!has()) return undefined;
-					if (!has(endpoint)) return 'shared';
-					return combines ? 'adds to shared' : 'overrides shared';
+					if (!has(endpoint)) return t('policies.mcp.note.shared', 'shared');
+					return combines
+						? t('policies.mcp.note.addsToShared', 'adds to shared')
+						: t('policies.mcp.note.overridesShared', 'overrides shared');
 				}
 				if (!has()) return undefined;
 				const count = endpoints.filter(item => has(item)).length;
 				if (!count) return undefined;
-				return `${count} ${combines ? (count === 1 ? 'addition' : 'additions') : count === 1 ? 'override' : 'overrides'}`;
+				const noun = t(
+					combines
+						? count === 1
+							? 'policies.mcp.note.addition'
+							: 'policies.mcp.note.additions'
+						: count === 1
+							? 'policies.mcp.note.override'
+							: 'policies.mcp.note.overrides',
+					count === 1 ? (combines ? 'addition' : 'override') : combines ? 'additions' : 'overrides'
+				);
+				return t('policies.mcp.note.count', '{count} {noun}', { count, noun });
 			}}
 			sections={mcpPolicySections}
 			policyKeys={mcpPolicySections.flatMap(section => section.keys)}
 			yamlDescription={
 				endpoint
-					? `Read-only view of the ${endpoint} endpoint policies.`
-					: 'Read-only view of mcp.policies.'
+					? t(
+							'policies.mcp.yamlDescriptionEndpoint',
+							'Read-only view of the {endpoint} endpoint policies.',
+							{ endpoint }
+						)
+					: t('policies.mcp.yamlDescriptionDefault', 'Read-only view of mcp.policies.')
 			}
 			onSavePolicy={(next, key, value) => {
 				ensureMcpPolicies(next, endpoint)[key] = value;
@@ -176,7 +227,7 @@ export function PolicyCatalogPage(props: {
 	resourceId?: (key: PolicyKey) => string;
 	/** A short note shown by the enabled chip, for example how the policy relates to another scope. */
 	policyNote?: (key: PolicyKey) => string | undefined;
-	sections: Array<{ title: string; keys: PolicyKey[] }>;
+	sections: Array<{ title: string; titleKey?: string; keys: PolicyKey[] }>;
 	policyKeys?: PolicyKey[];
 	yamlDescription: string;
 	policiesDisabled?: boolean;
@@ -184,6 +235,7 @@ export function PolicyCatalogPage(props: {
 	managedLinks?: Partial<Record<PolicyKey, { to: string; summary: string }>>;
 	onSavePolicy: (config: GatewayConfig, key: PolicyKey, value: unknown) => void;
 }) {
+	const { t } = useI18n();
 	const policyQuery = useConfigResourcesByKind(props.resourceKind);
 	const runtime = useRuntimeInfo();
 	const hybrid = runtime.data?.ui.configStoreMode === 'hybrid';
@@ -202,6 +254,7 @@ export function PolicyCatalogPage(props: {
 		const keys =
 			props.policyKeys ??
 			(schemaKeys.length > 0 ? schemaKeys : (Object.keys(policyUi) as PolicyKey[]));
+		const schemaConfigured = t('policies.catalog.schemaConfigured', 'Configured from schema.');
 		return keys.map(key => {
 			const policyKey = key as PolicyKey;
 			const ui = policyUi[policyKey];
@@ -209,13 +262,13 @@ export function PolicyCatalogPage(props: {
 				key: policyKey,
 				title: ui?.title ?? titleFromKey(policyKey),
 				description:
-					help.propertyDescription(props.schemaRoot, [policyKey], 'Configured from schema.') ??
-					'Configured from schema.',
+					help.propertyDescription(props.schemaRoot, [policyKey], schemaConfigured) ??
+					schemaConfigured,
 				icon: ui?.icon ?? Shield,
 				customEditor: ui?.customEditor
 			};
 		});
-	}, [help, props.policyKeys, props.schemaRoot]);
+	}, [help, props.policyKeys, props.schemaRoot, t]);
 	const policyResources = useMemo(() => {
 		const byId = new Map(policyQuery.data?.resources.map(resource => [resource.id, resource]));
 		return new Map(
@@ -268,7 +321,15 @@ export function PolicyCatalogPage(props: {
 			.filter(policy => !known.has(policy.key))
 			.sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.title.localeCompare(b.title));
 		return otherPolicies.length
-			? [...sections, { title: 'Other', keys: [], policies: otherPolicies }]
+			? [
+					...sections,
+					{
+						title: 'Other',
+						titleKey: 'policies.catalog.section.other',
+						keys: [],
+						policies: otherPolicies
+					}
+				]
 			: sections;
 	}, [policyItems, props.sections]);
 
@@ -310,42 +371,57 @@ export function PolicyCatalogPage(props: {
 		<div className="page-stack">
 			<PageHeader title={props.title} description={props.description} actions={props.actions} />
 			{policyDataError ? (
-				<StatusBanner state="bad" title="Configuration API unavailable">
+				<StatusBanner
+					state="bad"
+					title={t('policies.catalog.configUnavailable', 'Configuration API unavailable')}
+				>
 					{policyDataError.message}
 				</StatusBanner>
 			) : policyQuery.forbidden ? (
-				<StatusBanner state="warn" title="Policies are hidden">
-					Your access does not include viewing these policies.
+				<StatusBanner state="warn" title={t('policies.catalog.hiddenTitle', 'Policies are hidden')}>
+					{t('policies.catalog.hiddenBody', 'Your access does not include viewing these policies.')}
 				</StatusBanner>
 			) : null}
-			{policyDataLoading ? <StatusBanner state="loading" title="Loading policies" /> : null}
+			{policyDataLoading ? (
+				<StatusBanner state="loading" title={t('policies.catalog.loading', 'Loading policies')} />
+			) : null}
 			{saveError && !selected ? (
-				<StatusBanner state="bad" title="Save failed">
+				<StatusBanner state="bad" title={t('policies.catalog.saveFailed', 'Save failed')}>
 					{saveError}
 				</StatusBanner>
 			) : null}
 			{props.beforePolicies}
 			{policiesDisabled ? (
-				<StatusBanner state="warn" title={props.policiesDisabledReason ?? 'Policies disabled'} />
+				<StatusBanner
+					state="warn"
+					title={
+						props.policiesDisabledReason ?? t('policies.catalog.disabled', 'Policies disabled')
+					}
+				/>
 			) : null}
 
 			<div className="policy-section-list">
-				{groupedPolicyItems.map(section => (
-					<section className="policy-page-section" key={section.title}>
-						<h3>{section.title}</h3>
-						<div className="policy-page-grid">
-							{section.policies.map(policy => (
-								<PolicyTile
-									key={policy.key}
-									policy={policy}
-									managedLink={props.managedLinks?.[policy.key]}
-									disabled={policiesDisabled || policyDataUnavailable}
-									onOpen={openPolicy}
-								/>
-							))}
-						</div>
-					</section>
-				))}
+				{groupedPolicyItems.map(section => {
+					const sectionTitle = section.titleKey
+						? t(section.titleKey, section.title)
+						: section.title;
+					return (
+						<section className="policy-page-section" key={section.title}>
+							<h3>{sectionTitle}</h3>
+							<div className="policy-page-grid">
+								{section.policies.map(policy => (
+									<PolicyTile
+										key={policy.key}
+										policy={policy}
+										managedLink={props.managedLinks?.[policy.key]}
+										disabled={policiesDisabled || policyDataUnavailable}
+										onOpen={openPolicy}
+									/>
+								))}
+							</div>
+						</section>
+					);
+				})}
 			</div>
 
 			<Collapse
@@ -363,7 +439,7 @@ export function PolicyCatalogPage(props: {
 				items={[
 					{
 						key: 'yaml',
-						label: 'Current top-level policy YAML',
+						label: t('policies.catalog.yamlLabel', 'Current top-level policy YAML'),
 						children: (
 							<>
 								<p className="muted-copy">{props.yamlDescription}</p>
@@ -474,6 +550,7 @@ function PolicyTileContent(props: {
 	};
 	summary?: string;
 }) {
+	const { t } = useI18n();
 	const Icon = props.policy.icon;
 	const summary = props.summary ?? props.policy.summary;
 	return (
@@ -486,7 +563,9 @@ function PolicyTileContent(props: {
 					{props.policy.note ? <Tag color="purple">{props.policy.note}</Tag> : null}
 					{props.policy.enabled || !props.policy.note ? (
 						<Tag color={props.policy.enabled ? 'success' : undefined}>
-							{props.policy.enabled ? 'enabled' : 'disabled'}
+							{props.policy.enabled
+								? t('policies.catalog.enabled', 'enabled')
+								: t('policies.catalog.disabledTag', 'disabled')}
 						</Tag>
 					) : null}
 				</span>
