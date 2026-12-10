@@ -1,0 +1,85 @@
+/** Chinese translations for the Fleet Playground (A2A agent fleet) page. */
+export const fleetZh: Record<string, string> = {
+	// ---- page header ----
+	'fleet.page.title': 'A2A 演练场',
+	'fleet.page.description':
+		'连接 agent 舰队注册中心（registry），查看各站点 agent 在线状态，经网关或直连派发 A2A 任务并监控执行。',
+
+	// ---- registry connection ----
+	'fleet.registry.url': 'Registry 地址',
+	'fleet.registry.token': 'Registry Token',
+	'fleet.registry.autoRefresh': '自动刷新',
+	'fleet.registry.refresh': '刷新',
+	'fleet.registry.connected': '已连接，{count} 个 agent',
+	'fleet.registry.loadFailed': '加载失败',
+	'fleet.registry.urlPlaceholder': 'http://192.168.0.253:8700',
+	'fleet.registry.urlEmpty': '请先填写 registry 地址。',
+
+	// ---- filters ----
+	'fleet.filter.site': '站点',
+	'fleet.filter.capability': '能力',
+	'fleet.filter.all': '全部',
+
+	// ---- agent list ----
+	'fleet.agents.title': 'Agent 舰队',
+	'fleet.agents.empty': '暂无 agent',
+	'fleet.agents.emptyHint': '确认 registry 地址正确，且各站点 runner 已启动并注册。',
+	'fleet.agent.load': '负载',
+	'fleet.agent.route': '路由',
+	'fleet.agent.heartbeat': '心跳',
+	'fleet.agent.card': '卡片',
+	'fleet.agent.dispatch': '派发',
+
+	// ---- agent status ----
+	'fleet.status.online': '在线',
+	'fleet.status.draining': '排空中',
+	'fleet.status.offline': '离线',
+
+	// ---- agent card ----
+	'fleet.card.title': 'Agent Card',
+	'fleet.card.load': '加载 Agent Card',
+	'fleet.card.loading': '加载中…',
+	'fleet.card.error': '卡片加载失败',
+	'fleet.card.skills': '技能',
+
+	// ---- dispatch ----
+	'fleet.dispatch.title': '任务派发',
+	'fleet.dispatch.agent': '目标 Agent',
+	'fleet.dispatch.mode': '路径',
+	'fleet.dispatch.mode.gateway': '经网关',
+	'fleet.dispatch.mode.direct': '直连 Runner',
+	'fleet.dispatch.skill': '技能',
+	'fleet.dispatch.skillAuto': '自动（第一个适配器）',
+	'fleet.dispatch.prompt': '任务内容',
+	'fleet.dispatch.promptPlaceholder': '描述要执行的编码任务，例如：修复登录页的样式错位并提交。',
+	'fleet.dispatch.send': '发送任务',
+	'fleet.dispatch.sending': '发送中…',
+	'fleet.dispatch.needAgent': '请先在左侧 fleet 列表选择一个 agent 并点「派发」。',
+	'fleet.dispatch.needPrompt': '任务内容不能为空。',
+	'fleet.dispatch.needGatewayUrl':
+		'该 agent 没有网关入口 URL（registry 未配置 GATEWAY_ENTRY_URLS），请改用「直连 Runner」或补充配置。',
+	'fleet.dispatch.gatewayOnly': '仅在线 agent 可派发。',
+
+	// ---- task monitor ----
+	'fleet.tasks.title': '任务监控',
+	'fleet.tasks.empty': '暂无任务',
+	'fleet.tasks.emptyHint': '派发任务后，这里实时显示状态流转与产物。',
+	'fleet.tasks.clear': '清空',
+	'fleet.tasks.state.submitted': '已提交',
+	'fleet.tasks.state.working': '执行中',
+	'fleet.tasks.state.input-required': '等待输入',
+	'fleet.tasks.state.completed': '完成',
+	'fleet.tasks.state.failed': '失败',
+	'fleet.tasks.state.canceled': '已取消',
+	'fleet.tasks.elapsed': '用时',
+	'fleet.tasks.cancel': '取消任务',
+	'fleet.tasks.artifact': '产物',
+	'fleet.tasks.noArtifact': '（无产物）',
+	'fleet.tasks.error': '错误',
+	'fleet.tasks.pollFailed': '轮询失败',
+	'fleet.tasks.viaGateway': '经网关',
+	'fleet.tasks.viaDirect': '直连',
+	'fleet.tasks.secondsAgo': '{n}s 前',
+	'fleet.tasks.runningSeconds': '已运行 {n}s',
+	'fleet.rawJson': '原始 JSON'
+};

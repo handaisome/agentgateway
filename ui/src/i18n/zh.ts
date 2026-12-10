@@ -10,6 +10,7 @@
  * Per-area dictionaries live in `src/i18n/dict/` and are merged below; keep
  * keys globally unique across all files (verified by the integration check).
  */
+import { fleetZh } from '@/i18n/dict/fleet';
 import { guardrailsZh } from '@/i18n/dict/guardrails';
 import { keysZh } from '@/i18n/dict/keys';
 import { logsZh } from '@/i18n/dict/logs';
@@ -49,6 +50,7 @@ const base: Record<string, string> = {
 	'nav.group.mcp': 'MCP',
 	'nav.group.traffic': '流量',
 	'nav.group.tools': '工具',
+	'nav.group.fleet': 'Agent 舰队',
 
 	// Shell: navigation items
 	'nav.home': '首页',
@@ -73,6 +75,7 @@ const base: Record<string, string> = {
 	'nav.tools.cel': 'CEL 演练场',
 	'nav.tools.rawConfig': '原始配置',
 	'nav.tools.settings': '设置',
+	'nav.fleet.playground': 'A2A 演练场',
 
 	// Get started page
 	'getStarted.llm.title': '启用 LLM',
@@ -153,5 +156,6 @@ export const zh: Record<string, string> = {
 	...keysZh,
 	...trafficNetZh,
 	...logsZh,
-	...playgroundZh
+	...playgroundZh,
+	...fleetZh
 };

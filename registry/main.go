@@ -40,6 +40,11 @@ type Config struct {
 	GatewayPushToken string            // optional bearer token for the gateway admin API
 	GatewayEntryURLs map[string]string // site -> client-facing gateway base URL (discovery hint)
 
+	// Browser playground support: the fleet UI calls the registry API and
+	// dispatches A2A tasks through the gateway route, both cross-origin.
+	CorsOrigins      []string // origins allowed to call the registry API; "*" (default) reflects any. Writes still need the bearer token.
+	RouteCORSOrigins []string // when non-empty, rendered agent routes carry a cors policy for these origins
+
 	RoutePrefix string // path prefix under which agent routes are exposed
 }
 
@@ -55,6 +60,8 @@ func loadConfig() Config {
 		GatewayAdminURLs: envList("GATEWAY_ADMIN_URLS"),
 		GatewayPushToken: envStr("GATEWAY_PUSH_TOKEN", ""),
 		GatewayEntryURLs: envMap("GATEWAY_ENTRY_URLS"),
+		CorsOrigins:      envListOr("REGISTRY_CORS_ORIGINS", "*"),
+		RouteCORSOrigins: envList("REGISTRY_ROUTE_CORS_ORIGINS"),
 		RoutePrefix:      envStr("REGISTRY_ROUTE_PREFIX", "/a2a/agents/"),
 	}
 	if !strings.HasPrefix(c.RoutePrefix, "/") {
@@ -109,7 +116,40 @@ func (s *Server) mux() http.Handler {
 	m.HandleFunc("POST /v1/agents", s.requireAuth(s.handleRegister))
 	m.HandleFunc("PUT /v1/agents/{id}/heartbeat", s.requireAuth(s.handleHeartbeat))
 	m.HandleFunc("DELETE /v1/agents/{id}", s.requireAuth(s.handleDeregister))
-	return m
+	return s.withCORS(m)
+}
+
+// withCORS serves browser clients (the fleet playground UI). Origins are
+// matched against REGISTRY_CORS_ORIGINS ("*" reflects any origin); write
+// endpoints still require the bearer token regardless of origin.
+func (s *Server) withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin == "" || !s.corsAllowed(origin) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Add("Vary", "Origin")
+		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		h.Set("Access-Control-Max-Age", "600")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) corsAllowed(origin string) bool {
+	for _, o := range s.cfg.CorsOrigins {
+		if o == "*" || strings.EqualFold(strings.TrimRight(o, "/"), strings.TrimRight(origin, "/")) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -254,6 +294,14 @@ func envList(key string) []string {
 		}
 	}
 	return out
+}
+
+// envListOr is envList with a fallback when the variable is unset or empty.
+func envListOr(key string, def ...string) []string {
+	if v := envList(key); len(v) > 0 {
+		return v
+	}
+	return def
 }
 
 func envMap(key string) map[string]string {

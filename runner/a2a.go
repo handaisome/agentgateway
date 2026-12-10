@@ -27,7 +27,31 @@ type A2AServer struct {
 }
 
 func (s *A2AServer) Handler() http.Handler {
-	return http.HandlerFunc(s.handleRoot)
+	return s.withCORS(http.HandlerFunc(s.handleRoot))
+}
+
+// withCORS reflects any browser origin. The runner is a LAN-internal service
+// with no auth of its own, and the fleet playground dispatches to it directly
+// from the browser; tighten to an allowlist if the runner ever gets auth.
+func (s *A2AServer) withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", origin)
+		h.Add("Vary", "Origin")
+		h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		h.Set("Access-Control-Max-Age", "600")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *A2AServer) handleRoot(w http.ResponseWriter, r *http.Request) {

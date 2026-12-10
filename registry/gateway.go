@@ -91,13 +91,21 @@ func (g *GatewayPusher) reconcile() {
 // path-prefix route carrying the a2a policy, with passive health eviction on
 // the backend. The gateway's a2a filter also rewrites agent-card URLs to point
 // back at the gateway, so clients never learn the runner's real address.
+// When REGISTRY_ROUTE_CORS_ORIGINS is set, a cors policy is added so browser
+// clients (the fleet playground UI) can dispatch through the route directly.
 func (g *GatewayPusher) renderRoute(a *Agent) map[string]any {
+	policies := map[string]any{"a2a": map[string]any{}}
+	if len(g.cfg.RouteCORSOrigins) > 0 {
+		policies["cors"] = map[string]any{
+			"allowOrigins": g.cfg.RouteCORSOrigins,
+			"allowMethods": []string{"GET", "POST", "OPTIONS"},
+			"allowHeaders": []string{"content-type", "authorization"},
+		}
+	}
 	return map[string]any{
-		"name": a.RouteName(),
-		"matches": []any{
-			map[string]any{"path": map[string]any{"pathPrefix": a.RoutePath(g.cfg.RoutePrefix)}},
-		},
-		"policies": map[string]any{"a2a": map[string]any{}},
+		"name":     a.RouteName(),
+		"matches":  []any{map[string]any{"path": map[string]any{"pathPrefix": a.RoutePath(g.cfg.RoutePrefix)}}},
+		"policies": policies,
 		"backends": []any{
 			map[string]any{
 				"host": a.Endpoint,

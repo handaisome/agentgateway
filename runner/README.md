@@ -63,4 +63,6 @@
 - systemd/docker 均可；容器内务必设 `advertiseEndpoint` 为网关可达地址
 - runner 监听端口仅内网可达；CLI 的登录态/鉴权（claude、codex、dsh 各自体系）
   在宿主或镜像里预先配好
+- A2A server 当前反射任意浏览器 Origin 的 CORS（演练场页面直连派发所需）；
+  runner 本身无鉴权，若将来加鉴权需同步收紧为 Origin 白名单
 - 任务 prompt 原样传给 CLI——编排系统侧按不可信输入治理

@@ -295,6 +295,13 @@ function navigationGroups(options: {
 			title: 'Gateway',
 			titleKey: 'nav.group.gateway',
 			items: [{ to: '/', label: 'Home', labelKey: 'nav.home', icon: Home }]
+		},
+		{
+			title: 'Agent Fleet',
+			titleKey: 'nav.group.fleet',
+			items: [
+				{ to: '/fleet', label: 'A2A Playground', labelKey: 'nav.fleet.playground', icon: Bot }
+			]
 		}
 	];
 	if (!options.dumpMode) {
