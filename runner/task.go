@@ -666,11 +666,16 @@ func extractResult(ac AdapterConfig, stdout string) string {
 			Result string `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &parsed); err == nil && parsed.Result != "" {
-			return truncate(parsed.Result, 8000)
+			return truncate(parsed.Result, maxArtifactChars)
 		}
 	}
-	return truncate(strings.TrimSpace(stdout), 8000)
+	return truncate(strings.TrimSpace(stdout), maxArtifactChars)
 }
+
+// maxArtifactChars 是单次运行保留的产物字符上限。控制面会把超过
+// [artifact].inline_max_bytes 的文本落盘并换成签名 URL，因此这里保留全量
+// 输出（上限 256K 字符），避免下游只能看到截断内容。
+const maxArtifactChars = 262144
 
 func truncate(s string, n int) string {
 	rs := []rune(s)
