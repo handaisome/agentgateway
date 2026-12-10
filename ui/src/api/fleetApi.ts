@@ -17,6 +17,10 @@ export type FleetAgent = {
 	lastHeartbeat: string;
 	leaseExpires: string;
 	drainedAt?: string;
+	/** true for operator-registered external agents (no runner, lease-exempt) */
+	static?: boolean;
+	reachable?: boolean;
+	probedAt?: string;
 	routePath: string;
 	entryUrl?: string;
 	a2aUrl?: string;
@@ -158,6 +162,35 @@ export function deregisterAgent(
 	id: string
 ): Promise<FleetAgent> {
 	return agentAction(registryBase, token, encodeURIComponent(id), 'DELETE');
+}
+
+export type StaticAgentInput = {
+	id: string;
+	name?: string;
+	site?: string;
+	endpoint: string;
+	capabilities?: string[];
+};
+
+/** Register an externally-running A2A agent (no runner process; lease-exempt:
+ * it stays online until paused/deregistered). Runner-managed ids are rejected
+ * by the registry (mutual exclusion). */
+export async function addStaticAgent(
+	registryBase: string,
+	token: string,
+	input: StaticAgentInput
+): Promise<FleetAgent> {
+	const response = await jsonFetch(
+		`${trimBase(registryBase)}/v1/static-agents`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(input)
+		},
+		token
+	);
+	if (!response.ok) throw await parseError(response);
+	return (await response.json()) as FleetAgent;
 }
 
 // ---------- A2A data path (gateway route or direct runner) ----------

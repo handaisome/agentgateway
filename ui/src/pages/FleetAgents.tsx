@@ -4,6 +4,7 @@ import {
 	Descriptions,
 	Drawer,
 	Input,
+	Modal,
 	Popconfirm,
 	Select,
 	Space,
@@ -11,10 +12,11 @@ import {
 	Table,
 	Tag
 } from 'antd';
-import { Pause, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { Pause, Play, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+	addStaticAgent,
 	deregisterAgent,
 	type FleetAgent,
 	listAgents,
@@ -46,27 +48,77 @@ function errMsg(err: unknown) {
 	return err instanceof Error ? err.message : String(err);
 }
 
-function timeAgo(iso: string, nowMs: number) {
+function parseTs(iso: string | undefined): number | null {
+	if (!iso) return null;
 	const ts = Date.parse(iso);
-	return Number.isNaN(ts) ? '-' : `${Math.max(0, Math.round((nowMs - ts) / 1000))}s`;
+	// Go zero time ("0001-01-01T00:00:00Z") means "never set" (static agents)
+	return Number.isNaN(ts) || ts < 0 ? null : ts;
+}
+
+function timeAgo(iso: string, nowMs: number) {
+	const ts = parseTs(iso);
+	return ts === null ? '-' : `${Math.max(0, Math.round((nowMs - ts) / 1000))}s`;
 }
 
 function leaseLabel(iso: string, nowMs: number) {
-	const ts = Date.parse(iso);
-	if (Number.isNaN(ts)) return '-';
+	const ts = parseTs(iso);
+	if (ts === null) return '-';
 	const sec = Math.round((ts - nowMs) / 1000);
 	return sec > 0 ? `${sec}s` : 'expired';
 }
 
 function formatTime(iso: string) {
-	const ts = Date.parse(iso);
-	return Number.isNaN(ts) ? '-' : new Date(ts).toLocaleString();
+	const ts = parseTs(iso);
+	return ts === null ? '-' : new Date(ts).toLocaleString();
 }
 
 const mutedStyle: CSSProperties = { opacity: 0.65, fontSize: 12 };
 
-/** 已接入 Agent 的展示与管理页：全量清单（含离线/暂停）、健康度、网关路由，
- * 以及暂停/恢复/注销操作。连接设置与演练场共用同一组 localStorage key。 */
+type GuideForm = { id: string; site: string; endpoint: string; adapter: string; command: string };
+
+/** Adapter templates for the generated onboarding config. */
+function guideAdapter(g: GuideForm): Record<string, unknown> {
+	switch (g.adapter) {
+		case 'codex':
+			return {
+				name: 'codex',
+				type: 'codex',
+				description: 'Codex CLI headless run (codex exec)',
+				tags: ['coding', 'codex'],
+				extraArgs: []
+			};
+		case 'command':
+			return {
+				name: 'custom',
+				type: 'command',
+				command: g.command.trim() || '<program>',
+				argsTemplate: ['{{.task}}'],
+				description: 'Custom CLI agent',
+				tags: ['custom'],
+				extraArgs: []
+			};
+		case 'mock':
+			return {
+				name: 'mock',
+				type: 'mock',
+				description: 'In-process mock adapter (testing)',
+				tags: ['test'],
+				mockDelaySeconds: 2
+			};
+		default:
+			return {
+				name: 'claude-code',
+				type: 'claude',
+				description: 'Claude Code headless session (claude -p)',
+				tags: ['coding', 'claude'],
+				extraArgs: []
+			};
+	}
+}
+
+/** 已接入 Agent 的展示与管理页：全量清单（含离线/暂停/静态）、健康度、网关路由，
+ * 暂停/恢复/注销、新增静态 Agent 与 runner 接入指引。连接设置与演练场共用同一组
+ * localStorage key。 */
 export function FleetAgentsPage() {
 	const { t } = useI18n();
 	const navigate = useNavigate();
@@ -88,6 +140,22 @@ export function FleetAgentsPage() {
 
 	const [actionError, setActionError] = useState('');
 	const [detailAgentId, setDetailAgentId] = useState('');
+
+	// ---- add static agent modal ----
+	const [addOpen, setAddOpen] = useState(false);
+	const [addForm, setAddForm] = useState({ id: '', name: '', site: '', endpoint: '', caps: '' });
+	const [addError, setAddError] = useState('');
+	const [adding, setAdding] = useState(false);
+
+	// ---- runner onboarding guide modal ----
+	const [guideOpen, setGuideOpen] = useState(false);
+	const [guideForm, setGuideForm] = useState({
+		id: '',
+		site: '',
+		endpoint: '',
+		adapter: 'claude',
+		command: ''
+	});
 
 	// 1s ticker keeps heartbeat/lease labels fresh
 	const [now, setNow] = useState(() => Date.now());
@@ -172,16 +240,119 @@ export function FleetAgentsPage() {
 		[registryToken, refresh, t]
 	);
 
+	const submitAdd = async () => {
+		setAddError('');
+		const base = registryUrl.trim();
+		if (!base) {
+			setAddError(t('fleet.registry.urlEmpty', 'Set the registry URL first.'));
+			return;
+		}
+		if (!registryToken.trim()) {
+			setAddError(
+				t(
+					'fleet.agentsPage.tokenNeeded',
+					'Write operations need the Registry Token (set it in the connection panel).'
+				)
+			);
+			return;
+		}
+		const id = addForm.id.trim();
+		if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(id)) {
+			setAddError(
+				t('fleet.agentsPage.add.idInvalid', 'ID must be lowercase alphanumeric/dash (1-63 chars).')
+			);
+			return;
+		}
+		const endpoint = addForm.endpoint.trim();
+		if (!endpoint.includes(':')) {
+			setAddError(t('fleet.agentsPage.add.endpointInvalid', 'Endpoint must be host:port.'));
+			return;
+		}
+		setAdding(true);
+		try {
+			await addStaticAgent(base, registryToken.trim(), {
+				id,
+				name: addForm.name.trim() || undefined,
+				site: addForm.site.trim() || undefined,
+				endpoint,
+				capabilities: addForm.caps
+					.split(',')
+					.map(s => s.trim())
+					.filter(Boolean)
+			});
+			setAddOpen(false);
+			setAddForm({ id: '', name: '', site: '', endpoint: '', caps: '' });
+			await refresh(true);
+		} catch (err) {
+			setAddError(errMsg(err));
+		} finally {
+			setAdding(false);
+		}
+	};
+
+	// generated runner config for the onboarding guide (embeds the connection
+	// settings already entered on this page)
+	const guideConfig = useMemo(() => {
+		const g = guideForm;
+		const id = g.id.trim() || 'runner-<site>-01';
+		const site = g.site.trim() || '<site>';
+		return JSON.stringify(
+			{
+				id,
+				name: `${id} @ ${site}`,
+				site,
+				listenAddr: '0.0.0.0:9100',
+				advertiseEndpoint: g.endpoint.trim() || '<host-reachable-from-gateway>:9100',
+				registry: {
+					url: registryUrl.trim() || '<registry-url>',
+					token: registryToken.trim() || '<registry-token>',
+					intervalSeconds: 10
+				},
+				maxConcurrentTasks: 2,
+				taskTimeoutSeconds: 1800,
+				adapters: [guideAdapter(g)]
+			},
+			null,
+			2
+		);
+	}, [guideForm, registryUrl, registryToken]);
+
+	const guideCommands = [
+		'# Target machine (macOS/Linux):',
+		'# 1) runner binary — build from repo (Go 1.21+):',
+		'#      cd agentgateway/runner && go build -o ~/agw-fleet/bin/runner .',
+		'#    or copy from an existing machine:',
+		'#      scp <existing-machine>:~/agw-fleet-local/bin/runner ~/agw-fleet/bin/runner',
+		'mkdir -p ~/agw-fleet/bin ~/agw-fleet/logs && cd ~/agw-fleet',
+		'# 2) save the generated config above as runner-config.json, then start:',
+		'nohup ./bin/runner -config runner-config.json >> logs/runner.log 2>&1 &',
+		'# 3) verify: back on this page hit Refresh — online within ~10s',
+		'#    (for production, wrap it in launchd/systemd so it survives reboots)'
+	].join('\n');
+
 	return (
 		<div className="page-stack">
 			<PageHeader
 				title={t('fleet.agentsPage.title', 'Agent Management')}
 				description={t(
 					'fleet.agentsPage.description',
-					'Inspect and manage every registered agent-runner: status, site, load, health and gateway routes. Pause/resume agents or deregister stopped ones.'
+					'Inspect and manage every connected agent: runners and static external A2A services — status, site, load, health, gateway routes; add/pause/resume/deregister and generate runner onboarding commands.'
 				)}
 				actions={
 					<Space>
+						<Button
+							type="primary"
+							icon={<Plus size={14} />}
+							onClick={() => {
+								setAddError('');
+								setAddOpen(true);
+							}}
+						>
+							{t('fleet.agentsPage.add.button', 'Add agent')}
+						</Button>
+						<Button icon={<Plug size={14} />} onClick={() => setGuideOpen(true)}>
+							{t('fleet.agentsPage.guide.button', 'Onboard machine')}
+						</Button>
 						<Space size={6}>
 							<span style={mutedStyle}>{t('fleet.registry.autoRefresh', 'Auto refresh')}</span>
 							<Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
@@ -309,7 +480,14 @@ export function FleetAgentsPage() {
 								render: (_, a) => (
 									<div>
 										<div style={{ fontWeight: 600 }}>{a.name || a.id}</div>
-										<div style={{ ...mutedStyle, fontFamily: 'monospace' }}>{a.id}</div>
+										<div style={{ ...mutedStyle, fontFamily: 'monospace' }}>
+											{a.id}
+											{a.static ? (
+												<Tag color="blue" style={{ fontSize: 10, marginInlineStart: 4 }}>
+													{t('fleet.agentsPage.staticTag', 'static')}
+												</Tag>
+											) : null}
+										</div>
 									</div>
 								)
 							},
@@ -336,7 +514,7 @@ export function FleetAgentsPage() {
 								title: t('fleet.agent.load', 'Load'),
 								key: 'load',
 								width: '7%',
-								render: (_, a) => `${a.busyTasks}/${a.capacity}`
+								render: (_, a) => (a.static ? '—' : `${a.busyTasks}/${a.capacity}`)
 							},
 							{
 								title: t('fleet.agentsPage.col.capabilities', 'Capabilities'),
@@ -358,14 +536,27 @@ export function FleetAgentsPage() {
 								width: '13%',
 								render: (_, a) => (
 									<div style={mutedStyle}>
-										<div>
-											{t('fleet.agent.heartbeat', 'Heartbeat')} {timeAgo(a.lastHeartbeat, now)}
-										</div>
-										{a.status !== 'offline' ? (
+										{a.static ? (
 											<div>
-												{t('fleet.agentsPage.lease', 'Lease')} {leaseLabel(a.leaseExpires, now)}
+												{a.reachable === undefined
+													? t('fleet.agentsPage.probe.pending', 'probe: pending')
+													: a.reachable
+														? t('fleet.agentsPage.probe.ok', 'probe: ok')
+														: t('fleet.agentsPage.probe.fail', 'probe: unreachable')}
+												{a.probedAt ? ` · ${timeAgo(a.probedAt, now)}` : ''}
 											</div>
-										) : null}
+										) : (
+											<>
+												<div>
+													{t('fleet.agent.heartbeat', 'Heartbeat')} {timeAgo(a.lastHeartbeat, now)}
+												</div>
+												{a.status !== 'offline' ? (
+													<div>
+														{t('fleet.agentsPage.lease', 'Lease')} {leaseLabel(a.leaseExpires, now)}
+													</div>
+												) : null}
+											</>
+										)}
 									</div>
 								)
 							},
@@ -392,10 +583,17 @@ export function FleetAgentsPage() {
 										{a.status === 'online' || a.status === 'draining' ? (
 											<Popconfirm
 												title={t('fleet.agentsPage.pauseConfirm', 'Pause this agent?')}
-												description={t(
-													'fleet.agentsPage.pauseConfirmHint',
-													'It leaves discovery and its gateway route is removed; the runner keeps heartbeating and one click brings it back.'
-												)}
+												description={
+													a.static
+														? t(
+																'fleet.agentsPage.pauseConfirmHintStatic',
+																'It leaves discovery and its gateway route is removed; resume brings it back any time.'
+															)
+														: t(
+																'fleet.agentsPage.pauseConfirmHint',
+																'It leaves discovery and its gateway route is removed; the runner keeps heartbeating and one click brings it back.'
+															)
+												}
 												okText={t('fleet.agentsPage.action.pause', 'Pause')}
 												cancelText={t('fleet.agentsPage.action.cancel', 'Cancel')}
 												onConfirm={() =>
@@ -431,10 +629,17 @@ export function FleetAgentsPage() {
 										) : null}
 										<Popconfirm
 											title={t('fleet.agentsPage.deregisterConfirm', 'Deregister this agent?')}
-											description={t(
-												'fleet.agentsPage.deregisterConfirmHint',
-												'The route is removed immediately. A live runner re-registers within ~10s — only use this to clean up stopped runners.'
-											)}
+											description={
+												a.static
+													? t(
+															'fleet.agentsPage.deregisterConfirmHintStatic',
+															'The route is removed immediately and the entry drops out of discovery; re-add it here if needed.'
+														)
+													: t(
+															'fleet.agentsPage.deregisterConfirmHint',
+															'The route is removed immediately. A live runner re-registers within ~10s — only use this to clean up stopped runners.'
+														)
+											}
 											okText={t('fleet.agentsPage.action.deregister', 'Deregister')}
 											cancelText={t('fleet.agentsPage.action.cancel', 'Cancel')}
 											onConfirm={() =>
@@ -484,9 +689,19 @@ export function FleetAgentsPage() {
 									key: 'status',
 									label: t('fleet.agentsPage.col.status', 'Status'),
 									children: (
-										<Tag color={AGENT_STATUS_COLOR[detailAgent.status] ?? 'default'}>
-											{t(`fleet.status.${detailAgent.status}`, detailAgent.status)}
-										</Tag>
+										<Space size={4}>
+											<Tag
+												color={AGENT_STATUS_COLOR[detailAgent.status] ?? 'default'}
+												style={{ marginInlineEnd: 0 }}
+											>
+												{t(`fleet.status.${detailAgent.status}`, detailAgent.status)}
+											</Tag>
+											{detailAgent.static ? (
+												<Tag color="blue" style={{ marginInlineEnd: 0 }}>
+													{t('fleet.agentsPage.staticTag', 'static')}
+												</Tag>
+											) : null}
+										</Space>
 									)
 								},
 								{
@@ -534,15 +749,28 @@ export function FleetAgentsPage() {
 								{
 									key: 'heartbeat',
 									label: t('fleet.agent.heartbeat', 'Heartbeat'),
-									children: `${timeAgo(detailAgent.lastHeartbeat, now)} (${formatTime(detailAgent.lastHeartbeat)})`
+									children: detailAgent.static
+										? '-'
+										: `${timeAgo(detailAgent.lastHeartbeat, now)} (${formatTime(detailAgent.lastHeartbeat)})`
 								},
 								{
 									key: 'lease',
 									label: t('fleet.agentsPage.lease', 'Lease'),
 									children:
-										detailAgent.status === 'offline'
+										detailAgent.static || detailAgent.status === 'offline'
 											? '-'
 											: `${leaseLabel(detailAgent.leaseExpires, now)} (${formatTime(detailAgent.leaseExpires)})`
+								},
+								{
+									key: 'probe',
+									label: t('fleet.agentsPage.probe.label', 'Card probe'),
+									children: detailAgent.static
+										? detailAgent.reachable === undefined
+											? t('fleet.agentsPage.probe.pending', 'probe: pending')
+											: detailAgent.reachable
+												? t('fleet.agentsPage.probe.ok', 'probe: ok')
+												: t('fleet.agentsPage.probe.fail', 'probe: unreachable')
+										: '-'
 								},
 								{
 									key: 'drainedAt',
@@ -570,6 +798,180 @@ export function FleetAgentsPage() {
 					</Space>
 				) : null}
 			</Drawer>
+			<Modal
+				title={t('fleet.agentsPage.add.title', 'Add static agent')}
+				open={addOpen}
+				onCancel={() => setAddOpen(false)}
+				onOk={() => void submitAdd()}
+				okText={t('fleet.agentsPage.add.submit', 'Register')}
+				cancelText={t('fleet.agentsPage.action.cancel', 'Cancel')}
+				confirmLoading={adding}
+			>
+				<p style={{ ...mutedStyle, marginBottom: 12 }}>
+					{t(
+						'fleet.agentsPage.add.desc',
+						'Register an externally running A2A service (no runner process). Static agents are lease-exempt: they stay online until paused or deregistered; the registry periodically probes their agent card as a liveness hint. For CLI-agent machines use "Onboard machine" instead.'
+					)}
+				</p>
+				<Space direction="vertical" size={10} style={{ width: '100%' }}>
+					<Field label="ID">
+						{(id: string) => (
+							<Input
+								id={id}
+								value={addForm.id}
+								placeholder={t('fleet.agentsPage.add.idPlaceholder', 'e.g. dsh-prod-01')}
+								onChange={e => setAddForm(f => ({ ...f, id: e.target.value }))}
+							/>
+						)}
+					</Field>
+					<Field label={t('fleet.agentsPage.detail.name', 'Name')}>
+						{(id: string) => (
+							<Input
+								id={id}
+								value={addForm.name}
+								placeholder="e.g. DSH production"
+								onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
+							/>
+						)}
+					</Field>
+					<Field label={t('fleet.filter.site', 'Site')}>
+						{(id: string) => (
+							<Input
+								id={id}
+								value={addForm.site}
+								placeholder="e.g. site-ext"
+								onChange={e => setAddForm(f => ({ ...f, site: e.target.value }))}
+							/>
+						)}
+					</Field>
+					<Field label="Endpoint (host:port)">
+						{(id: string) => (
+							<Input
+								id={id}
+								value={addForm.endpoint}
+								placeholder={t(
+									'fleet.agentsPage.add.endpointHint',
+									'host:port reachable from the gateway, e.g. 192.168.0.20:8080'
+								)}
+								onChange={e => setAddForm(f => ({ ...f, endpoint: e.target.value }))}
+							/>
+						)}
+					</Field>
+					<Field label={t('fleet.agentsPage.col.capabilities', 'Capabilities')}>
+						{(id: string) => (
+							<Input
+								id={id}
+								value={addForm.caps}
+								placeholder={t(
+									'fleet.agentsPage.add.capsPlaceholder',
+									'comma-separated skill names, e.g. coding,dsh'
+								)}
+								onChange={e => setAddForm(f => ({ ...f, caps: e.target.value }))}
+							/>
+						)}
+					</Field>
+					{addError ? <StatusBanner state="bad" title={addError} /> : null}
+				</Space>
+			</Modal>
+			<Modal
+				title={t('fleet.agentsPage.guide.title', 'Onboard a new runner machine')}
+				open={guideOpen}
+				onCancel={() => setGuideOpen(false)}
+				footer={
+					<Button onClick={() => setGuideOpen(false)}>
+						{t('fleet.agentsPage.action.close', 'Close')}
+					</Button>
+				}
+				width={640}
+			>
+				<p style={{ ...mutedStyle, marginBottom: 12 }}>
+					{t(
+						'fleet.agentsPage.guide.desc',
+						'Generate the runner config and start command for the target machine. A runner self-registers with a heartbeat lease once started — no manual registration needed here.'
+					)}
+				</p>
+				<Space wrap size={10} style={{ marginBottom: 12 }}>
+					<Input
+						style={{ width: 170 }}
+						value={guideForm.id}
+						placeholder={t('fleet.agentsPage.add.idPlaceholder', 'e.g. dsh-prod-01')}
+						onChange={e => setGuideForm(f => ({ ...f, id: e.target.value }))}
+					/>
+					<Input
+						style={{ width: 120 }}
+						value={guideForm.site}
+						placeholder={t('fleet.filter.site', 'Site')}
+						onChange={e => setGuideForm(f => ({ ...f, site: e.target.value }))}
+					/>
+					<Input
+						style={{ width: 210 }}
+						value={guideForm.endpoint}
+						placeholder={t(
+							'fleet.agentsPage.add.endpointHint',
+							'host:port reachable from the gateway, e.g. 192.168.0.20:8080'
+						)}
+						onChange={e => setGuideForm(f => ({ ...f, endpoint: e.target.value }))}
+					/>
+					<Select
+						style={{ width: 180 }}
+						value={guideForm.adapter}
+						options={['claude', 'codex', 'command', 'mock'].map(v => ({
+							value: v,
+							label: t(`fleet.agentsPage.guide.adapter.${v}`, v)
+						}))}
+						onChange={v => setGuideForm(f => ({ ...f, adapter: v }))}
+					/>
+					{guideForm.adapter === 'command' ? (
+						<Input
+							style={{ width: 170 }}
+							value={guideForm.command}
+							placeholder={t('fleet.agentsPage.guide.command', 'command program, e.g. dsh')}
+							onChange={e => setGuideForm(f => ({ ...f, command: e.target.value }))}
+						/>
+					) : null}
+				</Space>
+				<div
+					style={{
+						display: 'flex',
+						justifyContent: 'space-between',
+						alignItems: 'center',
+						marginBottom: 4
+					}}
+				>
+					<span style={{ ...mutedStyle, fontWeight: 600 }}>
+						{t('fleet.agentsPage.guide.config', 'runner-config.json (save on the target machine)')}
+					</span>
+					<CopyButton value={guideConfig} />
+				</div>
+				<pre className="json-block" style={{ maxHeight: 240, overflow: 'auto', margin: 0 }}>
+					{guideConfig}
+				</pre>
+				<div
+					style={{
+						display: 'flex',
+						justifyContent: 'space-between',
+						alignItems: 'center',
+						margin: '12px 0 4px'
+					}}
+				>
+					<span style={{ ...mutedStyle, fontWeight: 600 }}>
+						{t('fleet.agentsPage.guide.commands', 'Start command (run on the target machine)')}
+					</span>
+					<CopyButton value={guideCommands} />
+				</div>
+				<pre
+					className="json-block"
+					style={{ maxHeight: 160, overflow: 'auto', margin: 0, whiteSpace: 'pre-wrap' }}
+				>
+					{guideCommands}
+				</pre>
+				<p style={{ ...mutedStyle, marginTop: 12, marginBottom: 0 }}>
+					{t(
+						'fleet.agentsPage.guide.hint',
+						'Notes: endpoint must be reachable from the gateway; the config embeds the token from the connection panel; wrap it in launchd/systemd for production.'
+					)}
+				</p>
+			</Modal>
 		</div>
 	);
 }
