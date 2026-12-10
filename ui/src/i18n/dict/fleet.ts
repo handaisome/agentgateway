@@ -33,6 +33,7 @@ export const fleetZh: Record<string, string> = {
 	// ---- agent status ----
 	'fleet.status.online': '在线',
 	'fleet.status.draining': '排空中',
+	'fleet.status.paused': '已暂停',
 	'fleet.status.offline': '离线',
 
 	// ---- agent card ----
@@ -81,5 +82,37 @@ export const fleetZh: Record<string, string> = {
 	'fleet.tasks.viaDirect': '直连',
 	'fleet.tasks.secondsAgo': '{n}s 前',
 	'fleet.tasks.runningSeconds': '已运行 {n}s',
-	'fleet.rawJson': '原始 JSON'
+	'fleet.rawJson': '原始 JSON',
+
+	// ---- agent management page ----
+	'fleet.agentsPage.title': 'Agent 管理',
+	'fleet.agentsPage.description':
+		'查看与管理所有已接入的 agent-runner：状态、站点、负载、健康度与网关路由；可暂停/恢复 agent，或注销已停止的 runner。',
+	'fleet.agentsPage.total': '共 {n} 个',
+	'fleet.agentsPage.search': '搜索 ID / 名称',
+	'fleet.agentsPage.lease': '租约',
+	'fleet.agentsPage.tokenNeeded': '写操作需要 Registry Token（请在上方连接设置中填写）。',
+	'fleet.agentsPage.col.agent': 'Agent',
+	'fleet.agentsPage.col.status': '状态',
+	'fleet.agentsPage.col.capabilities': '能力',
+	'fleet.agentsPage.col.health': '健康',
+	'fleet.agentsPage.col.route': '网关路由',
+	'fleet.agentsPage.col.actions': '操作',
+	'fleet.agentsPage.action.details': '详情',
+	'fleet.agentsPage.action.pause': '暂停',
+	'fleet.agentsPage.action.resume': '恢复',
+	'fleet.agentsPage.action.deregister': '注销',
+	'fleet.agentsPage.action.cancel': '取消',
+	'fleet.agentsPage.pauseConfirm': '暂停该 agent？',
+	'fleet.agentsPage.pauseConfirmHint':
+		'暂停后将退出发现列表并摘除网关路由；runner 仍会心跳保活，随时可一键恢复。',
+	'fleet.agentsPage.resumeConfirm': '恢复该 agent？',
+	'fleet.agentsPage.resumeConfirmHint': '恢复后重新进入发现列表并重推网关路由。',
+	'fleet.agentsPage.deregisterConfirm': '注销该 agent？',
+	'fleet.agentsPage.deregisterConfirmHint':
+		'路由会立即摘除。注意：runner 若仍存活会在约 10 秒内自动重新注册，此操作仅用于清理已停止的 runner。',
+	'fleet.agentsPage.detail.name': '名称',
+	'fleet.agentsPage.detail.registeredAt': '注册时间',
+	'fleet.agentsPage.detail.noEntry': '（该站点未配置 GATEWAY_ENTRY_URLS）',
+	'fleet.agentsPage.detail.goPlayground': '去演练场派发'
 };

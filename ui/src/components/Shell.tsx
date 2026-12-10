@@ -24,6 +24,7 @@ import {
 	Route,
 	ScrollText,
 	Server,
+	ServerCog,
 	Shield,
 	ShieldCheck,
 	SlidersHorizontal,
@@ -300,7 +301,13 @@ function navigationGroups(options: {
 			title: 'Agent Fleet',
 			titleKey: 'nav.group.fleet',
 			items: [
-				{ to: '/fleet', label: 'A2A Playground', labelKey: 'nav.fleet.playground', icon: Bot }
+				{ to: '/fleet', label: 'A2A Playground', labelKey: 'nav.fleet.playground', icon: Bot },
+				{
+					to: '/fleet/agents',
+					label: 'Agent Management',
+					labelKey: 'nav.fleet.agents',
+					icon: ServerCog
+				}
 			]
 		}
 	];

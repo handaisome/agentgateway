@@ -76,6 +76,7 @@ const base: Record<string, string> = {
 	'nav.tools.rawConfig': '原始配置',
 	'nav.tools.settings': '设置',
 	'nav.fleet.playground': 'A2A 演练场',
+	'nav.fleet.agents': 'Agent 管理',
 
 	// Get started page
 	'getStarted.llm.title': '启用 LLM',

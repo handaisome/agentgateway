@@ -1,7 +1,7 @@
 // Client for the A2A fleet control plane (registry) and the A2A data path
 // (gateway routes / runner endpoints). Used by the Fleet Playground page.
 
-export type FleetAgentStatus = 'online' | 'draining' | 'offline';
+export type FleetAgentStatus = 'online' | 'draining' | 'paused' | 'offline';
 
 export type FleetAgent = {
 	id: string;
@@ -16,6 +16,7 @@ export type FleetAgent = {
 	registeredAt: string;
 	lastHeartbeat: string;
 	leaseExpires: string;
+	drainedAt?: string;
 	routePath: string;
 	entryUrl?: string;
 	a2aUrl?: string;
@@ -119,6 +120,44 @@ export async function listAgents(
 	if (!response.ok) throw await parseError(response);
 	const data = (await response.json()) as { agents?: FleetAgent[] };
 	return data.agents ?? [];
+}
+
+// ---------- registry management APIs (operator actions; need the token) ----------
+
+async function agentAction(
+	registryBase: string,
+	token: string,
+	suffix: string,
+	method: 'POST' | 'DELETE'
+): Promise<FleetAgent> {
+	const response = await jsonFetch(
+		`${trimBase(registryBase)}/v1/agents/${suffix}`,
+		{ method },
+		token
+	);
+	if (!response.ok) throw await parseError(response);
+	return (await response.json()) as FleetAgent;
+}
+
+/** Take an agent out of rotation (discovery + gateway route). A live runner
+ * keeps heartbeating but stays paused until resumed. */
+export function pauseAgent(registryBase: string, token: string, id: string): Promise<FleetAgent> {
+	return agentAction(registryBase, token, `${encodeURIComponent(id)}/pause`, 'POST');
+}
+
+/** Put a paused agent back into rotation (re-enters discovery, route re-pushed). */
+export function resumeAgent(registryBase: string, token: string, id: string): Promise<FleetAgent> {
+	return agentAction(registryBase, token, `${encodeURIComponent(id)}/resume`, 'POST');
+}
+
+/** Remove an agent from the fleet. A live runner re-registers on its next
+ * heartbeat — only meaningful for stopped runners / zombie inventory entries. */
+export function deregisterAgent(
+	registryBase: string,
+	token: string,
+	id: string
+): Promise<FleetAgent> {
+	return agentAction(registryBase, token, encodeURIComponent(id), 'DELETE');
 }
 
 // ---------- A2A data path (gateway route or direct runner) ----------

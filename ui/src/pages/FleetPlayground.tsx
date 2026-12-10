@@ -43,6 +43,7 @@ type TrackedTask = {
 const AGENT_STATUS_COLOR: Record<string, string> = {
 	online: 'green',
 	draining: 'orange',
+	paused: 'gold',
 	offline: 'default'
 };
 

@@ -16,6 +16,7 @@ import { CelPage } from '@/pages/Cel';
 import { ClientSetupPage } from '@/pages/ClientSetup';
 import { CostsPage } from '@/pages/Costs';
 import { DumpPoliciesPage } from '@/pages/DumpPolicies';
+import { FleetAgentsPage } from '@/pages/FleetAgents';
 import { FleetPlaygroundPage } from '@/pages/FleetPlayground';
 import { LlmGetStartedPage, McpGetStartedPage, TrafficGetStartedPage } from '@/pages/GetStarted';
 import { GuardrailsPage } from '@/pages/Guardrails';
@@ -172,6 +173,12 @@ const fleetRoute = createRoute({
 	component: FleetPlaygroundPage
 });
 
+const fleetAgentsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: '/fleet/agents',
+	component: FleetAgentsPage
+});
+
 const trafficListenersRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: '/traffic/listeners',
@@ -272,6 +279,7 @@ const router = createRouter({
 			mcpPoliciesRoute,
 			mcpPlaygroundRoute,
 			fleetRoute,
+			fleetAgentsRoute,
 			trafficGetStartedRoute,
 			trafficGatewaysRoute,
 			trafficListenersRoute,
