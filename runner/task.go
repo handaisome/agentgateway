@@ -1,0 +1,506 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// ---------- Adapter configuration ----------
+
+// AdapterConfig describes how to run one CLI agent. Type selects the argv
+// builder: "claude" (claude -p ... --output-format json), "codex" (codex exec
+// --skip-git-repo-check ...), generic "command" with {{.task}} templating
+// (used e.g. for deepseek-herness-agent / dsh) and in-process "mock" for
+// tests. Process adapters run in a per-task working directory inside their own
+// process group, so cancellation kills the whole tree.
+type AdapterConfig struct {
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+
+	Binary string `json:"binary"` // overrides default binary name
+
+	Command      string   `json:"command"`      // command type: program to run
+	ArgsTemplate []string `json:"argsTemplate"` // command type: argv, {{.task}} placeholders
+	ExtraArgs    []string `json:"extraArgs"`    // appended to argv for every type
+	WorkingDir   string   `json:"workingDir"`   // overrides global TaskWorkDir
+
+	MockDelaySeconds int `json:"mockDelaySeconds"` // mock type: simulated runtime
+}
+
+func orDef(v, def string) string {
+	if v != "" {
+		return v
+	}
+	return def
+}
+
+// argv builds the command line for this adapter given a task prompt.
+func (ac AdapterConfig) argv(prompt string) ([]string, error) {
+	switch ac.Type {
+	case "claude":
+		return append([]string{orDef(ac.Binary, "claude"), "-p", prompt, "--output-format", "json"}, ac.ExtraArgs...), nil
+	case "codex":
+		return append([]string{orDef(ac.Binary, "codex"), "exec", "--skip-git-repo-check", prompt}, ac.ExtraArgs...), nil
+	case "command":
+		if ac.Command == "" {
+			return nil, fmt.Errorf("adapter %q: type %q requires .command", ac.Name, ac.Type)
+		}
+		args := make([]string, 0, len(ac.ArgsTemplate)+len(ac.ExtraArgs)+1)
+		args = append(args, ac.Command)
+		for _, tmpl := range ac.ArgsTemplate {
+			args = append(args, strings.ReplaceAll(tmpl, "{{.task}}", prompt))
+		}
+		args = append(args, ac.ExtraArgs...)
+		return args, nil
+	case "mock":
+		return nil, nil // handled in-process
+	default:
+		return nil, fmt.Errorf("adapter %q: unknown type %q (want claude|codex|command|mock)", ac.Name, ac.Type)
+	}
+}
+
+// ---------- Task ----------
+
+type TaskState string
+
+const (
+	StateSubmitted TaskState = "submitted"
+	StateWorking   TaskState = "working"
+	StateCompleted           = "completed"
+	StateFailed    TaskState = "failed"
+	StateCanceled  TaskState = "canceled"
+)
+
+type TaskPart struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+type TaskArtifact struct {
+	ArtifactID string     `json:"artifactId"`
+	Name       string     `json:"name"`
+	Parts      []TaskPart `json:"parts"`
+}
+
+// Task is one dispatched unit of work bound to a skill (adapter).
+type Task struct {
+	mu        sync.Mutex
+	id        string
+	contextID string
+	skill     string
+	prompt    string
+
+	status        TaskState
+	statusMessage string
+	artifacts     []TaskArtifact
+	cancelWanted  bool
+	logPath       string
+
+	createdAt, startedAt, finishedAt time.Time
+	cancelFn                         context.CancelFunc
+}
+
+// wire renders the A2A v0.3 task object shape.
+func (t *Task) wire() map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	status := map[string]any{"state": string(t.status)}
+	if t.statusMessage != "" {
+		status["message"] = map[string]any{
+			"kind":      "message",
+			"role":      "agent",
+			"messageId": t.id + "-status",
+			"parts":     []any{map[string]any{"kind": "text", "text": t.statusMessage}},
+		}
+	}
+	arts := t.artifacts
+	if arts == nil {
+		arts = []TaskArtifact{}
+	}
+	return map[string]any{
+		"kind":      "task",
+		"id":        t.id,
+		"contextId": t.contextID,
+		"status":    status,
+		"artifacts": arts,
+	}
+}
+
+func (t *Task) isTerminal() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.status == StateCompleted || t.status == StateFailed || t.status == StateCanceled
+}
+
+func (t *Task) statusNow() TaskState {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.status
+}
+
+func (t *Task) setWorking() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status = StateWorking
+	t.startedAt = time.Now()
+}
+
+func (t *Task) setCompleted(text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status = StateCompleted
+	t.finishedAt = time.Now()
+	t.artifacts = []TaskArtifact{{
+		ArtifactID: t.id + "-out",
+		Name:       "output",
+		Parts:      []TaskPart{{Kind: "text", Text: text}},
+	}}
+}
+
+func (t *Task) setFailed(msg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status = StateFailed
+	t.statusMessage = msg
+	t.finishedAt = time.Now()
+}
+
+func (t *Task) setCanceled(msg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status = StateCanceled
+	t.statusMessage = msg
+	t.finishedAt = time.Now()
+}
+
+func (t *Task) setCancelFn(c context.CancelFunc) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.cancelFn = c
+}
+
+// cancelRun asks for cancellation; the worker classifies the outcome as
+// "canceled" rather than "failed" when cancelWanted is set.
+func (t *Task) cancelRun() {
+	t.mu.Lock()
+	c := t.cancelFn
+	t.cancelWanted = true
+	t.mu.Unlock()
+	if c != nil {
+		c()
+	}
+}
+
+func (t *Task) cancelWantedFlag() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.cancelWanted
+}
+
+func (t *Task) setLogPath(p string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.logPath = p
+}
+
+func (t *Task) logPathNow() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.logPath
+}
+
+// ---------- Task manager ----------
+
+type TaskManager struct {
+	cfg      *Config
+	log      *log.Logger
+	adapters map[string]AdapterConfig
+
+	mu    sync.Mutex
+	tasks map[string]*Task
+
+	queue chan *Task
+	done  chan struct{}
+	wg    sync.WaitGroup
+}
+
+func NewTaskManager(cfg *Config, logf *log.Logger) *TaskManager {
+	tm := &TaskManager{
+		cfg:      cfg,
+		log:      logf,
+		adapters: map[string]AdapterConfig{},
+		tasks:    map[string]*Task{},
+		queue:    make(chan *Task, 256),
+		done:     make(chan struct{}),
+	}
+	for i := range cfg.Adapters {
+		ac := cfg.Adapters[i]
+		tm.adapters[ac.Name] = ac
+	}
+	return tm
+}
+
+// Run starts the worker pool (MaxConcurrentTasks workers). On ctx
+// cancellation it cancels every in-flight task and waits for the workers to
+// drain; tm.done closes when finished.
+func (tm *TaskManager) Run(ctx context.Context) {
+	defer close(tm.done)
+	n := tm.cfg.MaxConcurrentTasks
+	if n <= 0 {
+		n = 1
+	}
+	for i := 0; i < n; i++ {
+		tm.wg.Add(1)
+		go func() {
+			defer tm.wg.Done()
+			tm.workerLoop(ctx)
+		}()
+	}
+	<-ctx.Done()
+	tm.log.Printf("task manager shutting down: canceling in-flight tasks")
+	tm.mu.Lock()
+	all := make([]*Task, 0, len(tm.tasks))
+	for _, t := range tm.tasks {
+		all = append(all, t)
+	}
+	tm.mu.Unlock()
+	for _, t := range all {
+		t.cancelRun()
+	}
+	tm.wg.Wait()
+}
+
+func (tm *TaskManager) workerLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case t := <-tm.queue:
+			tm.execute(ctx, t)
+		}
+	}
+}
+
+func (tm *TaskManager) Wait() { <-tm.done }
+
+func (tm *TaskManager) skillNames() string {
+	names := make([]string, 0, len(tm.cfg.Adapters))
+	for _, ac := range tm.cfg.Adapters {
+		names = append(names, ac.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// CreateTask queues a new task. An empty or "auto" skill resolves to the
+// first configured adapter.
+func (tm *TaskManager) CreateTask(id, contextID, skill, prompt string) (*Task, error) {
+	if skill == "" || skill == "auto" {
+		skill = tm.cfg.Adapters[0].Name
+	}
+	if _, ok := tm.adapters[skill]; !ok {
+		return nil, fmt.Errorf("unknown skill %q (have: %s)", skill, tm.skillNames())
+	}
+	if strings.TrimSpace(prompt) == "" {
+		return nil, fmt.Errorf("task prompt is empty")
+	}
+	t := &Task{id: id, contextID: contextID, skill: skill, prompt: prompt, status: StateSubmitted, createdAt: time.Now()}
+	tm.mu.Lock()
+	tm.tasks[id] = t
+	tm.mu.Unlock()
+	select {
+	case tm.queue <- t:
+		return t, nil
+	default:
+		tm.mu.Lock()
+		delete(tm.tasks, id)
+		tm.mu.Unlock()
+		return nil, fmt.Errorf("task queue is full, try later")
+	}
+}
+
+func (tm *TaskManager) GetTask(id string) (*Task, bool) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	t, ok := tm.tasks[id]
+	return t, ok
+}
+
+func (tm *TaskManager) CancelTask(id string) (*Task, error) {
+	t, ok := tm.GetTask(id)
+	if !ok {
+		return nil, fmt.Errorf("task %s not found", id)
+	}
+	if t.isTerminal() {
+		return nil, fmt.Errorf("task %s already in terminal state %s", id, t.statusNow())
+	}
+	t.cancelRun()
+	return t, nil
+}
+
+// BusyCount counts non-terminal tasks (queued + running); reported as
+// busyTasks in heartbeats so the orchestrator can prefer idle runners.
+func (tm *TaskManager) BusyCount() int {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	n := 0
+	for _, t := range tm.tasks {
+		if !t.isTerminal() {
+			n++
+		}
+	}
+	return n
+}
+
+// ---------- Execution ----------
+
+func (tm *TaskManager) execute(ctx context.Context, t *Task) {
+	ac := tm.adapters[t.skill]
+	t.setWorking()
+	tm.log.Printf("task %s: start skill=%s", t.id, t.skill)
+
+	timeout := time.Duration(tm.cfg.TaskTimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = 30 * time.Minute
+	}
+	taskCtx, cancel := context.WithTimeout(ctx, timeout)
+	t.setCancelFn(cancel)
+
+	var runErr error
+	var outBuf, errBuf strings.Builder
+
+	workRoot := orDef(tm.cfg.TaskWorkDir, "./work")
+	dir := filepath.Join(workRoot, t.id)
+	if ac.WorkingDir != "" {
+		dir = ac.WorkingDir
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.setFailed(fmt.Sprintf("create workdir: %v", err))
+		cancel()
+		return
+	}
+	logPath := filepath.Join(dir, "output.log")
+	t.setLogPath(logPath)
+	lf, err := os.Create(logPath)
+	if err != nil {
+		t.setFailed(fmt.Sprintf("create output log: %v", err))
+		cancel()
+		return
+	}
+
+	if ac.Type == "mock" {
+		runErr = tm.runMock(taskCtx, t, lf, &outBuf, ac.MockDelaySeconds)
+	} else {
+		runErr = tm.runProcess(taskCtx, ac, lf, &outBuf, &errBuf, dir, t.prompt)
+	}
+	lf.Close()
+
+	select {
+	case <-taskCtx.Done():
+		if t.cancelWantedFlag() {
+			t.setCanceled("canceled by caller")
+			tm.log.Printf("task %s: canceled (skill=%s)", t.id, t.skill)
+		} else {
+			t.setFailed(fmt.Sprintf("timed out after %s", timeout))
+			tm.log.Printf("task %s: timed out (log: %s)", t.id, t.logPathNow())
+		}
+	default:
+		if runErr != nil {
+			t.setFailed(truncate(runErr.Error(), 500))
+			tm.log.Printf("task %s: failed: %v (log: %s)", t.id, runErr, t.logPathNow())
+		} else {
+			text := extractResult(ac, outBuf.String())
+			t.setCompleted(text)
+			tm.log.Printf("task %s: completed skill=%s (%d bytes, log: %s)", t.id, t.skill, len(text), t.logPathNow())
+		}
+	}
+	cancel()
+}
+
+// runProcess spawns the adapter CLI in its own process group; ctx cancellation
+// SIGKILLs the whole group. Output is tee'd to the per-task log file and an
+// in-memory buffer used for the task artifact.
+func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.File, outBuf, errBuf *strings.Builder, dir, prompt string) error {
+	argv, err := ac.argv(prompt)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	cmd.Stdout = io.MultiWriter(lf, outBuf)
+	cmd.Stderr = io.MultiWriter(lf, errBuf)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start %s: %w", argv[0], err)
+	}
+	reaped := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			select {
+			case <-reaped:
+				// already reaped; the pgid may have been reused, do not kill
+			default:
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			}
+		case <-reaped:
+		}
+	}()
+	waitErr := cmd.Wait()
+	close(reaped)
+	if waitErr != nil {
+		return fmt.Errorf("%w (stderr: %s)", waitErr, truncate(errBuf.String(), 300))
+	}
+	return nil
+}
+
+func (tm *TaskManager) runMock(ctx context.Context, t *Task, lf *os.File, outBuf *strings.Builder, delaySec int) error {
+	delay := time.Duration(delaySec) * time.Second
+	if delaySec <= 0 {
+		delay = 2 * time.Second
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(delay):
+	}
+	fmt.Fprintf(lf, "[mock] task %s prompt: %s\n", t.id, t.prompt)
+	fmt.Fprintf(outBuf, "[mock %s] executed: %s\n", t.skill, t.prompt)
+	return nil
+}
+
+// extractResult pulls the human-readable result text from adapter output.
+// claude --output-format json emits a single JSON object with a "result"
+// field; anything else falls back to raw stdout, rune-safely truncated.
+func extractResult(ac AdapterConfig, stdout string) string {
+	if ac.Type == "claude" {
+		var parsed struct {
+			Result string `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &parsed); err == nil && parsed.Result != "" {
+			return truncate(parsed.Result, 8000)
+		}
+	}
+	return truncate(strings.TrimSpace(stdout), 8000)
+}
+
+func truncate(s string, n int) string {
+	rs := []rune(s)
+	if len(rs) <= n {
+		return s
+	}
+	return string(rs[:n]) + "…(truncated)"
+}

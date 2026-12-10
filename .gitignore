@@ -49,3 +49,8 @@ cfg.yaml
 .beads/proxieddb/
 
 /tools/.bin/
+
+# A2A fleet (registry/runner) runtime artifacts
+registry/registry-state.json*
+runner/work/
+examples/a2a-fleet/smoke-work/

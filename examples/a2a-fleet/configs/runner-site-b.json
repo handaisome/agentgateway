@@ -1,0 +1,24 @@
+{
+  "id": "runner-site-b-01",
+  "name": "Site B runner 01",
+  "site": "site-b",
+  "listenAddr": "127.0.0.1:19102",
+  "advertiseEndpoint": "127.0.0.1:19102",
+  "registry": {
+    "url": "http://127.0.0.1:8700",
+    "token": "smoke-token",
+    "intervalSeconds": 2
+  },
+  "maxConcurrentTasks": 2,
+  "taskWorkDir": "./smoke-work/site-b",
+  "taskTimeoutSeconds": 60,
+  "adapters": [
+    {
+      "name": "mock-coding",
+      "type": "mock",
+      "description": "Smoke-test stand-in for a coding agent; sleeps then echoes the prompt",
+      "tags": ["smoke", "mock"],
+      "mockDelaySeconds": 1
+    }
+  ]
+}

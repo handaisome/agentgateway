@@ -1,0 +1,37 @@
+# 站点侧容器栈：agentgateway（Hybrid 模式）+ Postgres 配置库。
+#
+# 拓扑 2 下 Postgres 全局只跑一份（如 253），各站点网关的
+# gateway-baseline.yaml 里 config.database.url 指向它即可——那时本 compose
+# 只在跑 Postgres 的机器上需要；单站点开发可直接整栈拉起。
+#
+# 注意：整栈同机运行时，把 gateway-baseline.yaml 的 database.url 改为
+#       postgres://agw:agw@postgres:5432/agentgateway
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: agw
+      POSTGRES_PASSWORD: agw
+      POSTGRES_DB: agentgateway
+    ports:
+      - "5432:5432" # 仅内网；勿暴露公网
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  gateway:
+    # 换成你们的自构建镜像（前端分离部署见 examples/frontend-backend-split）
+    image: ghcr.io/agentgateway/agentgateway:latest
+    command: ["-f", "/etc/agentgateway/gateway-baseline.yaml"]
+    environment:
+      # registry 从这里推路由；仅信任网段可达，绝不暴露公网
+      ADMIN_ADDR: "0.0.0.0:15000"
+    volumes:
+      - ./gateway-baseline.yaml:/etc/agentgateway/gateway-baseline.yaml:ro
+    ports:
+      - "15001:15001" # 数据面（A2A agent 路由）
+      - "15000:15000" # admin / config-resource API
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:

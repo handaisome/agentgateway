@@ -1,0 +1,30 @@
+# agentgateway 站点基线配置 — A2A fleet（拓扑 2：每站点网关 + 共享 Postgres 配置库）
+#
+# 所有权划分：
+#   - 本文件（人 / gitops 管）：storage 模式、database、gateways（端口）、全局策略。
+#   - Postgres 覆盖层（机器管，registry 经网关 admin API 写入）：
+#     traffic.route 资源 —— 每个已注册 agent-runner 一条。
+#
+# registry 只需把路由推送到任意一个网关的 admin API；Hybrid 模式下写入落在
+# 共享 Postgres，全 fleet 的网关实例经 LISTEN/NOTIFY 自动热加载。
+#
+# 运行： agentgateway -f gateway-baseline.yaml
+# 环境： ADMIN_ADDR=<内网IP>:15000   # 仅 registry 所在网段可达；绝不暴露公网
+config:
+  storage:
+    mode: hybrid # file 基线 + database 覆盖层；单站点开发可改回 file
+  database:
+    # postgres:// 或 postgresql:// 开头 -> Postgres（多网关同步必须）；
+    # 其他值一律按 SQLite 路径处理（仅单网关，无跨实例同步）。
+    # 用同目录 docker-compose.yaml 时改为 postgres://agw:agw@postgres:5432/agentgateway
+    url: postgres://agw:agw@192.168.0.253:5432/agentgateway
+    maxConnections: 4 # Postgres hybrid 模式要求 >= 2
+
+gateways:
+  default: # 路由未显式写 gateways 字段时挂到这里（registry 渲染的路由即如此）
+    port: 15001
+    # bindAddress: 0.0.0.0 # 默认监听所有接口
+
+# A2A 流量识别由 registry 渲染的路由上的 `a2a: {}` 策略完成，
+# 基线文件无需任何 A2A 专属配置。agent card 的 url 会被网关自动改写回
+# 网关地址，客户端永远拿不到 runner 的真实地址。

@@ -1,0 +1,40 @@
+{
+  "id": "runner-office-01",
+  "name": "Office runner 01",
+  "site": "site-a",
+  "listenAddr": "192.168.10.21:9100",
+  "advertiseEndpoint": "192.168.10.21:9100",
+  "registry": {
+    "url": "http://192.168.0.253:8700",
+    "token": "REPLACE_WITH_SHARED_TOKEN",
+    "intervalSeconds": 10
+  },
+  "maxConcurrentTasks": 2,
+  "taskWorkDir": "/srv/agw-fleet/work",
+  "taskTimeoutSeconds": 3600,
+  "adapters": [
+    {
+      "name": "claude-code",
+      "type": "claude",
+      "description": "Claude Code headless coding session (claude -p <task> --output-format json)",
+      "tags": ["coding", "claude"],
+      "extraArgs": []
+    },
+    {
+      "name": "codex",
+      "type": "codex",
+      "description": "OpenAI Codex CLI non-interactive session (codex exec --skip-git-repo-check <task>)",
+      "tags": ["coding", "codex"],
+      "extraArgs": []
+    },
+    {
+      "name": "dsh",
+      "type": "command",
+      "description": "deepseek-herness-agent — 按真实 CLI 调整 command / argsTemplate",
+      "tags": ["coding", "deepseek"],
+      "command": "deepseek-herness-agent",
+      "argsTemplate": ["run", "--task", "{{.task}}"],
+      "extraArgs": []
+    }
+  ]
+}
