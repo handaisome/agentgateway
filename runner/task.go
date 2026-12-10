@@ -36,6 +36,10 @@ type AdapterConfig struct {
 	ExtraArgs    []string `json:"extraArgs"`    // appended to argv for every type
 	WorkingDir   string   `json:"workingDir"`   // overrides global TaskWorkDir
 
+	// WorkspaceMode: ephemeral (per-task dir, default) or persistent
+	// (stable dir per adapter, serialized task execution).
+	WorkspaceMode string `json:"workspaceMode"`
+
 	MockDelaySeconds int `json:"mockDelaySeconds"` // mock type: simulated runtime
 }
 
@@ -98,6 +102,7 @@ type TaskArtifact struct {
 type Task struct {
 	mu        sync.Mutex
 	id        string
+	eventSeq  int64
 	contextID string
 	skill     string
 	prompt    string
@@ -142,6 +147,12 @@ func (t *Task) isTerminal() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.status == StateCompleted || t.status == StateFailed || t.status == StateCanceled
+}
+
+func (t *Task) errText() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.statusMessage
 }
 
 func (t *Task) statusNow() TaskState {
@@ -224,9 +235,13 @@ func (t *Task) logPathNow() string {
 // ---------- Task manager ----------
 
 type TaskManager struct {
-	cfg      *Config
-	log      *log.Logger
-	adapters map[string]AdapterConfig
+	cfg *Config
+	log *log.Logger
+
+	adaptersMu sync.RWMutex
+	adapters   map[string]AdapterConfig
+
+	eventFn func(taskID string, seq int64, event string, payload map[string]any)
 
 	mu    sync.Mutex
 	tasks map[string]*Task
@@ -234,22 +249,72 @@ type TaskManager struct {
 	queue chan *Task
 	done  chan struct{}
 	wg    sync.WaitGroup
+
+	// persistentSem serializes tasks that share a persistent workspace.
+	persistentSem chan struct{}
 }
 
 func NewTaskManager(cfg *Config, logf *log.Logger) *TaskManager {
 	tm := &TaskManager{
-		cfg:      cfg,
-		log:      logf,
-		adapters: map[string]AdapterConfig{},
-		tasks:    map[string]*Task{},
-		queue:    make(chan *Task, 256),
-		done:     make(chan struct{}),
+		cfg:           cfg,
+		log:           logf,
+		adapters:      map[string]AdapterConfig{},
+		tasks:         map[string]*Task{},
+		queue:         make(chan *Task, 256),
+		done:          make(chan struct{}),
+		persistentSem: make(chan struct{}, 1),
 	}
-	for i := range cfg.Adapters {
-		ac := cfg.Adapters[i]
-		tm.adapters[ac.Name] = ac
-	}
+	tm.ReplaceAdapters(cfg.Adapters)
 	return tm
+}
+
+// ReplaceAdapters hot-swaps the adapter set (control plane convergence).
+// In-flight tasks keep the adapter they started with.
+func (tm *TaskManager) ReplaceAdapters(list []AdapterConfig) {
+	next := make(map[string]AdapterConfig, len(list))
+	for _, ac := range list {
+		next[ac.Name] = ac
+	}
+	tm.adaptersMu.Lock()
+	tm.adapters = next
+	tm.adaptersMu.Unlock()
+}
+
+func (tm *TaskManager) adapter(name string) (AdapterConfig, bool) {
+	tm.adaptersMu.RLock()
+	defer tm.adaptersMu.RUnlock()
+	ac, ok := tm.adapters[name]
+	return ac, ok
+}
+
+// AdapterList returns a copy for card/status rendering.
+func (tm *TaskManager) AdapterList() []AdapterConfig {
+	tm.adaptersMu.RLock()
+	defer tm.adaptersMu.RUnlock()
+	out := make([]AdapterConfig, 0, len(tm.adapters))
+	for _, ac := range tm.adapters {
+		out = append(out, ac)
+	}
+	return out
+}
+
+// SetEventSink installs the task event emitter (control plane outbox).
+func (tm *TaskManager) SetEventSink(fn func(taskID string, seq int64, event string, payload map[string]any)) {
+	tm.eventFn = fn
+}
+
+func (tm *TaskManager) emit(t *Task, event string, payload map[string]any) {
+	if tm.eventFn == nil {
+		return
+	}
+	t.mu.Lock()
+	t.eventSeq++
+	seq := t.eventSeq
+	t.mu.Unlock()
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	tm.eventFn(t.id, seq, event, payload)
 }
 
 // Run starts the worker pool (MaxConcurrentTasks workers). On ctx
@@ -296,8 +361,9 @@ func (tm *TaskManager) workerLoop(ctx context.Context) {
 func (tm *TaskManager) Wait() { <-tm.done }
 
 func (tm *TaskManager) skillNames() string {
-	names := make([]string, 0, len(tm.cfg.Adapters))
-	for _, ac := range tm.cfg.Adapters {
+	adapters := tm.AdapterList()
+	names := make([]string, 0, len(adapters))
+	for _, ac := range adapters {
 		names = append(names, ac.Name)
 	}
 	return strings.Join(names, ", ")
@@ -306,10 +372,17 @@ func (tm *TaskManager) skillNames() string {
 // CreateTask queues a new task. An empty or "auto" skill resolves to the
 // first configured adapter.
 func (tm *TaskManager) CreateTask(id, contextID, skill, prompt string) (*Task, error) {
-	if skill == "" || skill == "auto" {
-		skill = tm.cfg.Adapters[0].Name
+	if existing, ok := tm.GetTask(id); ok {
+		return existing, nil // 同一 fleetTaskId 重放：端到端幂等
 	}
-	if _, ok := tm.adapters[skill]; !ok {
+	adapters := tm.AdapterList()
+	if len(adapters) == 0 {
+		return nil, fmt.Errorf("no adapters configured (control plane not converged)")
+	}
+	if skill == "" || skill == "auto" {
+		skill = adapters[0].Name
+	}
+	if _, ok := tm.adapter(skill); !ok {
 		return nil, fmt.Errorf("unknown skill %q (have: %s)", skill, tm.skillNames())
 	}
 	if strings.TrimSpace(prompt) == "" {
@@ -321,6 +394,7 @@ func (tm *TaskManager) CreateTask(id, contextID, skill, prompt string) (*Task, e
 	tm.mu.Unlock()
 	select {
 	case tm.queue <- t:
+		tm.emit(t, "accepted", map[string]any{"skill": t.skill})
 		return t, nil
 	default:
 		tm.mu.Lock()
@@ -366,8 +440,14 @@ func (tm *TaskManager) BusyCount() int {
 // ---------- Execution ----------
 
 func (tm *TaskManager) execute(ctx context.Context, t *Task) {
-	ac := tm.adapters[t.skill]
+	ac, ok := tm.adapter(t.skill)
+	if !ok {
+		t.setFailed(fmt.Sprintf("skill %q is no longer configured", t.skill))
+		tm.emit(t, "failed", map[string]any{"error": "skill_removed"})
+		return
+	}
 	t.setWorking()
+	tm.emit(t, "working", nil)
 	tm.log.Printf("task %s: start skill=%s", t.id, t.skill)
 
 	timeout := time.Duration(tm.cfg.TaskTimeoutSeconds) * time.Second
@@ -385,8 +465,27 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	if ac.WorkingDir != "" {
 		dir = ac.WorkingDir
 	}
+	if ac.WorkspaceMode == "persistent" {
+		// 稳定目录 + 进程内串行：同 adapter 的持久任务不会并发写同一 workspace。
+		dir = filepath.Join(workRoot, "workspaces", adapterNameRe.ReplaceAllString(strings.ToLower(ac.Name), "-"))
+		select {
+		case tm.persistentSem <- struct{}{}:
+			defer func() { <-tm.persistentSem }()
+		case <-taskCtx.Done():
+			if t.cancelWantedFlag() {
+				t.setCanceled("canceled by caller")
+				tm.emit(t, "canceled", nil)
+			} else {
+				t.setFailed("timed out waiting for persistent workspace")
+				tm.emit(t, "failed", map[string]any{"error": "timed_out"})
+			}
+			cancel()
+			return
+		}
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.setFailed(fmt.Sprintf("create workdir: %v", err))
+		tm.emit(t, "failed", map[string]any{"error": t.errText()})
 		cancel()
 		return
 	}
@@ -395,6 +494,7 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	lf, err := os.Create(logPath)
 	if err != nil {
 		t.setFailed(fmt.Sprintf("create output log: %v", err))
+		tm.emit(t, "failed", map[string]any{"error": t.errText()})
 		cancel()
 		return
 	}
@@ -410,18 +510,22 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	case <-taskCtx.Done():
 		if t.cancelWantedFlag() {
 			t.setCanceled("canceled by caller")
+			tm.emit(t, "canceled", nil)
 			tm.log.Printf("task %s: canceled (skill=%s)", t.id, t.skill)
 		} else {
 			t.setFailed(fmt.Sprintf("timed out after %s", timeout))
+			tm.emit(t, "failed", map[string]any{"error": "timed_out"})
 			tm.log.Printf("task %s: timed out (log: %s)", t.id, t.logPathNow())
 		}
 	default:
 		if runErr != nil {
 			t.setFailed(truncate(runErr.Error(), 500))
+			tm.emit(t, "failed", map[string]any{"error": t.errText()})
 			tm.log.Printf("task %s: failed: %v (log: %s)", t.id, runErr, t.logPathNow())
 		} else {
 			text := extractResult(ac, outBuf.String())
 			t.setCompleted(text)
+			tm.emit(t, "completed", map[string]any{"artifacts": t.wire()["artifacts"]})
 			tm.log.Printf("task %s: completed skill=%s (%d bytes, log: %s)", t.id, t.skill, len(text), t.logPathNow())
 		}
 	}

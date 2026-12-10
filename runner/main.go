@@ -20,22 +20,28 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"sync"
 	"syscall"
 	"time"
 )
 
 type Config struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Site string `json:"site"`
+	// RunnerID is the v2 control-plane field; ID is the legacy registry field.
+	RunnerID string `json:"runnerId"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Site     string `json:"site"`
 	// ListenAddr is the local listen address for the A2A server.
 	ListenAddr string `json:"listenAddr"`
 	// AdvertiseEndpoint is the host:port the gateway can reach this runner on
 	// (defaults to ListenAddr; set it when listening behind a port mapping).
-	AdvertiseEndpoint  string          `json:"advertiseEndpoint"`
-	Registry           RegistryConfig  `json:"registry"`
-	MaxConcurrentTasks int             `json:"maxConcurrentTasks"`
-	TaskWorkDir        string          `json:"taskWorkDir"`
+	AdvertiseEndpoint  string         `json:"advertiseEndpoint"`
+	Registry           RegistryConfig `json:"registry"`
+	Control            ControlConfig  `json:"control"`
+	MaxConcurrentTasks int            `json:"maxConcurrentTasks"`
+	TaskWorkDir        string         `json:"taskWorkDir"`
+	// WorkspaceRoots is the site allowlist for binding.workspaceRoot.
+	WorkspaceRoots     []string        `json:"workspaceRoots"`
 	TaskTimeoutSeconds int             `json:"taskTimeoutSeconds"`
 	Adapters           []AdapterConfig `json:"adapters"`
 	// EnvStripPrefixes removes launcher-inherited env vars with these prefixes
@@ -51,6 +57,16 @@ type RegistryConfig struct {
 	IntervalSeconds int    `json:"intervalSeconds"`
 }
 
+// ControlConfig is the agentfleet control plane (v2). tokenFile holds the
+// runner token written by enroll; enrollToken is one-time and never persisted.
+type ControlConfig struct {
+	URL             string `json:"url"`
+	TokenFile       string `json:"tokenFile"`
+	EnrollToken     string `json:"enrollToken"`
+	IntervalSeconds int    `json:"intervalSeconds"`
+	ProtocolVersion int    `json:"protocolVersion"`
+}
+
 var runnerIDRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func loadConfig(path string) (*Config, error) {
@@ -63,6 +79,9 @@ func loadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 
+	if cfg.RunnerID != "" {
+		cfg.ID = cfg.RunnerID
+	}
 	// Defaults.
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":9100"
@@ -75,6 +94,12 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if cfg.Registry.IntervalSeconds <= 0 {
 		cfg.Registry.IntervalSeconds = 10
+	}
+	if cfg.Control.IntervalSeconds <= 0 {
+		cfg.Control.IntervalSeconds = 15
+	}
+	if cfg.Control.ProtocolVersion <= 0 {
+		cfg.Control.ProtocolVersion = 2
 	}
 	if cfg.Name == "" {
 		cfg.Name = cfg.ID
@@ -99,6 +124,15 @@ func loadConfig(path string) (*Config, error) {
 	if v := os.Getenv("REGISTRY_TOKEN"); v != "" {
 		cfg.Registry.Token = v
 	}
+	if v := os.Getenv("RUNNER_CONTROL_URL"); v != "" {
+		cfg.Control.URL = v
+	}
+	if v := os.Getenv("RUNNER_CONTROL_TOKEN_FILE"); v != "" {
+		cfg.Control.TokenFile = v
+	}
+	if v := os.Getenv("RUNNER_ENROLL_TOKEN"); v != "" {
+		cfg.Control.EnrollToken = v
+	}
 
 	// Validation.
 	if !runnerIDRe.MatchString(cfg.ID) {
@@ -107,10 +141,14 @@ func loadConfig(path string) (*Config, error) {
 	if cfg.Site == "" {
 		cfg.Site = "default"
 	}
-	if cfg.Registry.URL == "" {
-		return nil, fmt.Errorf("registry.url is required")
+	if cfg.Registry.URL == "" && cfg.Control.URL == "" {
+		return nil, fmt.Errorf("control.url or registry.url is required")
 	}
-	if len(cfg.Adapters) == 0 {
+	if cfg.Control.URL != "" && cfg.Control.TokenFile == "" {
+		return nil, fmt.Errorf("control.tokenFile is required when control.url is set")
+	}
+	// v2: adapters may be empty when the control plane will supply them.
+	if len(cfg.Adapters) == 0 && cfg.Control.URL == "" {
 		return nil, fmt.Errorf("at least one adapter is required")
 	}
 	seen := map[string]bool{}
@@ -148,7 +186,19 @@ func main() {
 
 	tm := NewTaskManager(cfg, logf)
 	go tm.Run(ctx)
-	go runHeartbeat(ctx, cfg, tm, logf)
+	var bg sync.WaitGroup
+	bg.Add(1)
+	if cfg.Control.URL != "" {
+		go func() {
+			defer bg.Done()
+			runControl(ctx, cfg, tm, logf)
+		}()
+	} else {
+		go func() {
+			defer bg.Done()
+			runHeartbeat(ctx, cfg, tm, logf)
+		}()
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -160,8 +210,12 @@ func main() {
 			logf.Fatalf("listen: %v", err)
 		}
 	}()
-	logf.Printf("listening on %s | id=%s site=%s adapters=[%s] registry=%s maxConcurrent=%d",
-		cfg.ListenAddr, cfg.ID, cfg.Site, tm.skillNames(), cfg.Registry.URL, cfg.MaxConcurrentTasks)
+	mode := "legacy registry " + cfg.Registry.URL
+	if cfg.Control.URL != "" {
+		mode = "control " + cfg.Control.URL
+	}
+	logf.Printf("listening on %s | id=%s site=%s adapters=[%s] %s maxConcurrent=%d",
+		cfg.ListenAddr, cfg.ID, cfg.Site, tm.skillNames(), mode, cfg.MaxConcurrentTasks)
 
 	<-ctx.Done()
 	logf.Printf("shutting down")
@@ -170,6 +224,7 @@ func main() {
 	if err := srv.Shutdown(shutCtx); err != nil {
 		logf.Printf("http shutdown: %v", err)
 	}
-	tm.Wait() // in-flight tasks were canceled; heartbeat deregistered via its own ctx
+	tm.Wait() // in-flight tasks were canceled
+	bg.Wait() // control loop flushed the event outbox / deregistered
 	logf.Printf("bye")
 }

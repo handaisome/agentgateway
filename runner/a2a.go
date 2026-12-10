@@ -75,33 +75,8 @@ func isCardPath(p string) bool {
 }
 
 func (s *A2AServer) handleCard(w http.ResponseWriter, r *http.Request) {
-	skills := make([]map[string]any, 0, len(s.cfg.Adapters))
-	for _, ac := range s.cfg.Adapters {
-		skill := map[string]any{
-			"id":          ac.Name,
-			"name":        ac.Name,
-			"description": ac.Description,
-		}
-		if len(ac.Tags) > 0 {
-			skill["tags"] = ac.Tags
-		}
-		skills = append(skills, skill)
-	}
-	card := map[string]any{
-		"protocolVersion": "0.3.0",
-		"name":            s.cfg.Name,
-		"description":     fmt.Sprintf("Agent runner %s at site %s", s.cfg.Name, s.cfg.Site),
-		"url":             requestBaseURL(r),
-		"version":         "1.0.0",
-		"capabilities": map[string]any{
-			"streaming":              false,
-			"pushNotifications":      false,
-			"stateTransitionHistory": false,
-		},
-		"defaultInputModes":  []string{"text"},
-		"defaultOutputModes": []string{"text"},
-		"skills":             skills,
-	}
+	card := buildCard(s.cfg, s.tm.AdapterList())
+	card["url"] = requestBaseURL(r)
 	writeJSON(w, http.StatusOK, card)
 }
 
@@ -207,7 +182,11 @@ func (s *A2AServer) messageSend(params map[string]any) (any, *rpcError) {
 	if contextID == "" {
 		contextID = "ctx-" + randHex(8)
 	}
-	t, err := s.tm.CreateTask("task-"+randHex(12), contextID, skill, prompt)
+	taskID := fleetTaskFrom(msg["metadata"])
+	if taskID == "" {
+		taskID = "task-" + randHex(12)
+	}
+	t, err := s.tm.CreateTask(taskID, contextID, skill, prompt)
 	if err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 	}
@@ -281,6 +260,16 @@ func stringOf(v any) string {
 		return s
 	}
 	return ""
+}
+
+// fleetTaskFrom reads agentfleet's injected task id; without it the runner
+// generates its own id (legacy direct dispatch).
+func fleetTaskFrom(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ""
+	}
+	return stringOf(m["fleetTaskId"])
 }
 
 func skillFrom(v any) string {

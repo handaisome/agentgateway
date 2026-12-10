@@ -7,24 +7,49 @@
 调用方（任务编排系统）**只经 agentgateway 路由到达 runner**：网关的 a2a 过滤器
 会把 agent card 的 url 改写回网关地址，runner 真实地址不暴露。
 
-## 配置（JSON 文件，`-config runner.json`）
+## 配置 v2（agentfleet 控制面，`-config runner.json`）
 
 ```json
 {
-  "id": "runner-office-01",          // 全局唯一，^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+  "runnerId": "runner-office-01",     // 全局唯一，^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
   "name": "Office runner 01",
-  "site": "site-a",                  // 站点标签，发现 API 按此过滤
+  "site": "site-a",
   "listenAddr": "192.168.10.21:9100",
-  "advertiseEndpoint": "192.168.10.21:9100",  // 网关切到本 runner 用的 host:port（缺省同 listenAddr）
-  "registry": { "url": "http://192.168.0.253:8700", "token": "<shared>", "intervalSeconds": 10 },
+  "advertiseEndpoint": "192.168.10.21:9100",
+  "control": {
+    "url": "http://192.168.0.253:6690",
+    "tokenFile": "/etc/fleet/runner.token",
+    "enrollToken": "<one-time>",
+    "intervalSeconds": 15,
+    "protocolVersion": 2
+  },
+  "workspaceRoots": ["/srv/agw-fleet/work"],
   "maxConcurrentTasks": 2,
   "taskWorkDir": "/srv/agw-fleet/work",
   "taskTimeoutSeconds": 3600,
-  "adapters": [ "... 见下 ..." ]
+  "adapters": []
 }
 ```
 
-环境变量覆盖：`RUNNER_ID` `RUNNER_SITE` `RUNNER_ENDPOINT` `REGISTRY_URL` `REGISTRY_TOKEN`。
+v2 行为：
+
+1. `tokenFile` 不存在 → `POST /inf/fleet/runner/enroll`（一次性 enrollToken），
+   成功后 0600 写入；token 文件即后续所有控制面调用的凭据。
+2. 每 `intervalSeconds` 拉 `/inf/fleet/runner/state`；revision 变化时校验并热加载
+   adapters，原子写 `desired.json`（与 token 同目录），失败保留 last-known-good
+   并上报 `degraded`。
+3. 同一循环上报 `/status`（心跳 + observedRevision + card/skills + busy/capacity）。
+4. 任务事件按 `(taskId, seq)` 写 `outbox.jsonl`，断网/重启后继续重试；
+   `taskId` 取 `metadata.fleetTaskId`（旧客户端无该字段时 runner 自生成）。
+
+**adapters 可留空**：由控制面下发覆盖。校验规则：runtimeKind ∈
+claude|codex|command|mock；model 必须在 `limits.allowedModels`；binary 必须可执行；
+`binding.workspaceRoot` 必须落在 `workspaceRoots` 内。
+
+旧 registry 模式（A 过渡）：保留 `id` + `registry` 字段，两者同时配置时以
+`control.url` 为准。环境变量覆盖：`RUNNER_ID` `RUNNER_SITE` `RUNNER_ENDPOINT`
+`REGISTRY_URL` `REGISTRY_TOKEN` `RUNNER_CONTROL_URL` `RUNNER_CONTROL_TOKEN_FILE`
+`RUNNER_ENROLL_TOKEN`。
 
 ## 适配器类型
 
