@@ -40,6 +40,9 @@ type Config struct {
 	Control            ControlConfig  `json:"control"`
 	MaxConcurrentTasks int            `json:"maxConcurrentTasks"`
 	TaskWorkDir        string         `json:"taskWorkDir"`
+	// WorkspaceRetentionDays prunes persistent workspace dirs not modified within
+	// the window. 0 keeps everything (default).
+	WorkspaceRetentionDays int `json:"workspaceRetentionDays"`
 	// WorkspaceRoots is the site allowlist for binding.workspaceRoot.
 	WorkspaceRoots     []string        `json:"workspaceRoots"`
 	TaskTimeoutSeconds int             `json:"taskTimeoutSeconds"`
@@ -186,6 +189,7 @@ func main() {
 
 	tm := NewTaskManager(cfg, logf)
 	go tm.Run(ctx)
+	go tm.RunWorkspaceCleanup(ctx, cfg.WorkspaceRetentionDays)
 	var bg sync.WaitGroup
 	bg.Add(1)
 	if cfg.Control.URL != "" {

@@ -268,6 +268,49 @@ func NewTaskManager(cfg *Config, logf *log.Logger) *TaskManager {
 	return tm
 }
 
+// RunWorkspaceCleanup prunes persistent workspace dirs idle beyond retentionDays.
+// 0 disables pruning; the first pass runs immediately, then every 6h.
+func (tm *TaskManager) RunWorkspaceCleanup(ctx context.Context, retentionDays int) {
+	if retentionDays <= 0 {
+		return
+	}
+	tm.cleanupWorkspaces(retentionDays)
+	ticker := time.NewTicker(6 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			tm.cleanupWorkspaces(retentionDays)
+		}
+	}
+}
+
+func (tm *TaskManager) cleanupWorkspaces(retentionDays int) {
+	root := filepath.Join(orDef(tm.cfg.TaskWorkDir, "./work"), "workspaces")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		dir := filepath.Join(root, entry.Name())
+		if err := os.RemoveAll(dir); err != nil {
+			tm.log.Printf("workspace prune failed: %s: %v", dir, err)
+			continue
+		}
+		tm.log.Printf("workspace pruned: %s (idle > %dd)", dir, retentionDays)
+	}
+}
+
 // ReplaceAdapters hot-swaps the adapter set (control plane convergence).
 // In-flight tasks keep the adapter they started with.
 func (tm *TaskManager) ReplaceAdapters(list []AdapterConfig) {

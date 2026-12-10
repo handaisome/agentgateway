@@ -27,6 +27,7 @@
   "maxConcurrentTasks": 2,
   "taskWorkDir": "/srv/agw-fleet/work",
   "taskTimeoutSeconds": 3600,
+  "workspaceRetentionDays": 0,
   "adapters": []
 }
 ```
@@ -41,6 +42,10 @@ v2 行为：
 3. 同一循环上报 `/status`（心跳 + observedRevision + card/skills + busy/capacity）。
 4. 任务事件按 `(taskId, seq)` 写 `outbox.jsonl`，断网/重启后继续重试；
    `taskId` 取 `metadata.fleetTaskId`（旧客户端无该字段时 runner 自生成）。
+
+`workspaceRetentionDays` > 0 时，启动即清理、之后每 6h 清理 `taskWorkDir/workspaces/`
+下超过该天数未修改的持久 workspace；0 = 永久保留（默认）。持久 workspace 是
+**站点本地**目录：v3 约定一个 runner 承载一个 agent，不做跨 runner 迁移。
 
 **adapters 可留空**：由控制面下发覆盖。校验规则：runtimeKind ∈
 claude|codex|command|mock；model 必须在 `limits.allowedModels`；binary 必须可执行；
