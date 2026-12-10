@@ -428,6 +428,34 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	cancel()
 }
 
+// spawnEnv returns the environment for adapter processes with launcher-inherited
+// agent env vars stripped (see Config.EnvStripPrefixes), so each CLI agent uses
+// its own on-disk configuration rather than the runner launcher's session env.
+func (tm *TaskManager) spawnEnv() []string {
+	env := os.Environ()
+	if len(tm.cfg.EnvStripPrefixes) == 0 {
+		return env
+	}
+	out := make([]string, 0, len(env))
+	for _, e := range env {
+		name := e
+		if i := strings.IndexByte(e, '='); i >= 0 {
+			name = e[:i]
+		}
+		strip := false
+		for _, p := range tm.cfg.EnvStripPrefixes {
+			if strings.HasPrefix(name, p) {
+				strip = true
+				break
+			}
+		}
+		if !strip {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // runProcess spawns the adapter CLI in its own process group; ctx cancellation
 // SIGKILLs the whole group. Output is tee'd to the per-task log file and an
 // in-memory buffer used for the task artifact.
@@ -438,7 +466,7 @@ func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
+	cmd.Env = tm.spawnEnv()
 	cmd.Stdout = io.MultiWriter(lf, outBuf)
 	cmd.Stderr = io.MultiWriter(lf, errBuf)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

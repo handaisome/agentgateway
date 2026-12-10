@@ -38,6 +38,11 @@ type Config struct {
 	TaskWorkDir        string          `json:"taskWorkDir"`
 	TaskTimeoutSeconds int             `json:"taskTimeoutSeconds"`
 	Adapters           []AdapterConfig `json:"adapters"`
+	// EnvStripPrefixes removes launcher-inherited env vars with these prefixes
+	// before spawning adapters. CLI agents read their own on-disk config (e.g.
+	// Claude Code's ~/.claude/settings.json); leaking the launcher's ANTHROPIC_*
+	// would silently hijack the backend URL, auth token and model aliases.
+	EnvStripPrefixes []string `json:"envStripPrefixes"`
 }
 
 type RegistryConfig struct {
@@ -73,6 +78,9 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if cfg.Name == "" {
 		cfg.Name = cfg.ID
+	}
+	if cfg.EnvStripPrefixes == nil {
+		cfg.EnvStripPrefixes = []string{"ANTHROPIC_"}
 	}
 
 	// Environment overrides (containers / systemd units).
