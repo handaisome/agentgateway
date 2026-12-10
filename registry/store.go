@@ -25,6 +25,12 @@ const (
 	// StatusDraining: lease expired but grace not elapsed. The route stays up so
 	// in-flight calls can finish; the agent drops out of discovery.
 	StatusDraining AgentStatus = "draining"
+	// StatusPaused: operator-controlled out-of-rotation. Discovery excludes the
+	// agent and the reconciler removes its route; the lease keeps renewing while
+	// the runner heartbeats. Heartbeats deliberately do NOT auto-recover from
+	// paused — only Resume, lease expiry or deregister ends it. This is what
+	// makes management actions stick on live runners.
+	StatusPaused AgentStatus = "paused"
 	// StatusOffline: out of the fleet; route deleted.
 	StatusOffline AgentStatus = "offline"
 )
@@ -157,7 +163,8 @@ func (s *Store) Register(req RegisterRequest) (*Agent, error) {
 }
 
 // Heartbeat renews the lease and updates capacity/status reporting. An agent
-// that was draining or is somehow unknown-forget transitions back to online.
+// that was draining (or somehow offline) transitions back to online; a paused
+// agent keeps renewing its lease but stays paused until explicitly resumed.
 func (s *Store) Heartbeat(id string, req HeartbeatRequest) (*Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,14 +174,17 @@ func (s *Store) Heartbeat(id string, req HeartbeatRequest) (*Agent, error) {
 	}
 	prev := a.Status
 	now := time.Now()
-	a.Status = StatusOnline
-	a.DrainedAt = nil
 	a.LastHeartbeat = now
 	a.LeaseExpires = now.Add(s.cfg.LeaseTTL)
 	a.BusyTasks = req.BusyTasks
 	if req.Capacity > 0 {
 		a.Capacity = req.Capacity
 	}
+	if prev == StatusPaused {
+		return a.clone(), nil
+	}
+	a.Status = StatusOnline
+	a.DrainedAt = nil
 	a.Message = req.Message
 	if prev != StatusOnline {
 		s.log.Printf("agent %s: heartbeat recovered from %s", id, prev)
@@ -199,6 +209,55 @@ func (s *Store) Deregister(id string) (*Agent, error) {
 	a.Status = StatusOffline
 	a.LeaseExpires = time.Time{}
 	a.Message = "deregistered"
+	s.dirty = true
+	if err := s.saveSnapshot(); err != nil {
+		s.log.Printf("snapshot save: %v", err)
+	}
+	s.notify()
+	return a.clone(), nil
+}
+
+// Pause takes an agent out of rotation: discovery excludes it and the
+// reconciler removes its route (in-flight A2A calls lose their route within
+// one reconcile cycle). Only valid from online/draining; heartbeats do not
+// auto-recover a paused agent.
+func (s *Store) Pause(id string) (*Agent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.agents[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if a.Status != StatusOnline && a.Status != StatusDraining {
+		return nil, fmt.Errorf("cannot pause agent %s in status %s (want online or draining)", id, a.Status)
+	}
+	a.Status = StatusPaused
+	a.DrainedAt = nil
+	a.Message = "paused by operator"
+	s.dirty = true
+	if err := s.saveSnapshot(); err != nil {
+		s.log.Printf("snapshot save: %v", err)
+	}
+	s.notify()
+	return a.clone(), nil
+}
+
+// Resume puts a paused agent back into rotation: discovery includes it again
+// and the reconciler re-pushes its route. The lease is intentionally not reset
+// — a dead runner's expired lease moves the agent through the normal
+// draining/offline path on the next sweep.
+func (s *Store) Resume(id string) (*Agent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.agents[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if a.Status != StatusPaused {
+		return nil, fmt.Errorf("cannot resume agent %s in status %s (want paused)", id, a.Status)
+	}
+	a.Status = StatusOnline
+	a.Message = ""
 	s.dirty = true
 	if err := s.saveSnapshot(); err != nil {
 		s.log.Printf("snapshot save: %v", err)
@@ -305,6 +364,15 @@ func (s *Store) sweep() {
 				a.Status = StatusOffline
 				a.DrainedAt = nil
 				s.log.Printf("agent %s: grace elapsed -> offline (route removed)", a.ID)
+				changed = true
+			}
+		case StatusPaused:
+			// A paused agent whose runner stopped heartbeating leaves the fleet
+			// like any other expired agent (its route is already gone).
+			if now.After(a.LeaseExpires) {
+				a.Status = StatusOffline
+				a.Message = "paused agent lease expired"
+				s.log.Printf("agent %s: paused but lease expired -> offline (route removed)", a.ID)
 				changed = true
 			}
 		}

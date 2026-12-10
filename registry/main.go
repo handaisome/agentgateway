@@ -3,6 +3,8 @@
 // Responsibilities:
 //   - Maintain a live inventory of agent-runners: registration, heartbeat
 //     leases, draining and offline transitions.
+//   - Offer operator management: pause/resume an agent (out of rotation while
+//     the runner keeps heartbeating) and deregister.
 //   - Render one agentgateway `traffic.route` resource per reachable agent and
 //     keep gateways in sync through the config-resource REST API
 //     (PUT/DELETE /api/config/resources/traffic.route[/{id}). The gateway
@@ -116,6 +118,10 @@ func (s *Server) mux() http.Handler {
 	m.HandleFunc("POST /v1/agents", s.requireAuth(s.handleRegister))
 	m.HandleFunc("PUT /v1/agents/{id}/heartbeat", s.requireAuth(s.handleHeartbeat))
 	m.HandleFunc("DELETE /v1/agents/{id}", s.requireAuth(s.handleDeregister))
+	// Operator management APIs (same bearer token): pause/resume take a live
+	// runner out of rotation and back without killing it.
+	m.HandleFunc("POST /v1/agents/{id}/pause", s.requireAuth(s.handlePause))
+	m.HandleFunc("POST /v1/agents/{id}/resume", s.requireAuth(s.handleResume))
 	return s.withCORS(m)
 }
 
@@ -203,6 +209,26 @@ func (s *Server) handleDeregister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Printf("deregistered %s (route will be removed)", a.ID)
+	writeJSON(w, http.StatusOK, s.view(a))
+}
+
+func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
+	a, err := s.st.Pause(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, notFoundStatus(err), err.Error())
+		return
+	}
+	s.log.Printf("paused %s (route will be removed, excluded from discovery)", a.ID)
+	writeJSON(w, http.StatusOK, s.view(a))
+}
+
+func (s *Server) handleResume(w http.ResponseWriter, r *http.Request) {
+	a, err := s.st.Resume(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, notFoundStatus(err), err.Error())
+		return
+	}
+	s.log.Printf("resumed %s (route will be re-pushed)", a.ID)
 	writeJSON(w, http.StatusOK, s.view(a))
 }
 
