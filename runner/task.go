@@ -603,6 +603,18 @@ func (tm *TaskManager) spawnEnv() []string {
 	return out
 }
 
+// processAttrs isolates the adapter. sandbox=true enters new mount/pid/ipc/uts
+// namespaces; network is intentionally shared so CLI agents can reach APIs.
+// Namespace creation needs CAP_SYS_ADMIN (root or --cap-add SYS_ADMIN).
+func processAttrs(sandbox bool) *syscall.SysProcAttr {
+	attrs := &syscall.SysProcAttr{Setpgid: true}
+	if sandbox {
+		attrs.Cloneflags = syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS
+		attrs.Pdeathsig = syscall.SIGKILL
+	}
+	return attrs
+}
+
 // runProcess spawns the adapter CLI in its own process group; ctx cancellation
 // SIGKILLs the whole group. Output is tee'd to the per-task log file and an
 // in-memory buffer used for the task artifact.
@@ -616,7 +628,7 @@ func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.
 	cmd.Env = tm.spawnEnv()
 	cmd.Stdout = io.MultiWriter(lf, outBuf)
 	cmd.Stderr = io.MultiWriter(lf, errBuf)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = processAttrs(tm.cfg.Sandbox)
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", argv[0], err)

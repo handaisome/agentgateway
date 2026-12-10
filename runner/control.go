@@ -23,11 +23,15 @@ type controlClient struct {
 	http *http.Client
 }
 
-func newControlClient(base string) *controlClient {
+func newControlClient(base string, cfg *Config) (*controlClient, error) {
+	httpClient, err := newHTTPClient(cfg, 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
 	return &controlClient{
 		base: strings.TrimRight(base, "/"),
-		http: &http.Client{Timeout: 10 * time.Second},
-	}
+		http: httpClient,
+	}, nil
 }
 
 // call performs one control-plane request and unwraps the fio envelope.
@@ -340,7 +344,11 @@ func (o *Outbox) Run(ctx context.Context, client *controlClient, token func() st
 // ---------- control loop ----------
 
 func runControl(ctx context.Context, cfg *Config, tm *TaskManager, logf *log.Logger) {
-	client := newControlClient(cfg.Control.URL)
+	client, err := newControlClient(cfg.Control.URL, cfg)
+	if err != nil {
+		logf.Printf("control client TLS 配置失败：%v", err)
+		return
+	}
 	var tokenMu sync.Mutex
 	token := ""
 	getToken := func() string {

@@ -77,7 +77,8 @@ claude|codex|command|mock；model 必须在 `limits.allowedModels`；binary 必�
     立即返回 `submitted/working` 状态的任务对象
   - `tasks/get` / `tasks/cancel`：轮询与取消
   - `message/stream`：Phase 1 未实现（返回 UnsupportedOperation，用轮询）
-- 任务终态：`completed`（产物在 `artifacts[0].parts[0].text`，截断 8000 字符）/
+- 任务终态：`completed`（产物在 `artifacts[0].parts[0].text`，最多保留 256K 字符；
+  更大的设备由 agentfleet 落盘换成签名 URL）/
   `failed`（含错误与超时信息）/ `canceled`
 
 ## 执行模型
@@ -96,3 +97,6 @@ claude|codex|command|mock；model 必须在 `limits.allowedModels`；binary 必�
 - A2A server 当前反射任意浏览器 Origin 的 CORS（演练场页面直连派发所需）；
   runner 本身无鉴权，若将来加鉴权需同步收紧为 Origin 白名单
 - 任务 prompt 原样传给 CLI——编排系统侧按不可信输入治理
+- 可选沙箱：`"sandbox": true` 让 adapter 进入新的 mount/pid/ipc/uts 命名空间
+  （网络不隔离，CLI 仍需访问模型 API）；需要 `CAP_SYS_ADMIN`/root，默认关闭
+- 可选 mTLS：`control.tlsCert / tlsKey / tlsCa` 对应 agentfleet `[server].tls_*`

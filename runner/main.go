@@ -52,6 +52,10 @@ type Config struct {
 	// Claude Code's ~/.claude/settings.json); leaking the launcher's ANTHROPIC_*
 	// would silently hijack the backend URL, auth token and model aliases.
 	EnvStripPrefixes []string `json:"envStripPrefixes"`
+	// Sandbox runs adapters in new mount/pid/ipc/uts namespaces (network stays
+	// shared so CLI agents can reach model APIs). Requires CAP_SYS_ADMIN;
+	// default false. See runner/README.md.
+	Sandbox bool `json:"sandbox"`
 }
 
 type RegistryConfig struct {
@@ -68,6 +72,10 @@ type ControlConfig struct {
 	EnrollToken     string `json:"enrollToken"`
 	IntervalSeconds int    `json:"intervalSeconds"`
 	ProtocolVersion int    `json:"protocolVersion"`
+	// Optional mTLS to the control plane (agentfleet [server].tls_*).
+	TlsCert string `json:"tlsCert"`
+	TlsKey  string `json:"tlsKey"`
+	TlsCa   string `json:"tlsCa"`
 }
 
 var runnerIDRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
