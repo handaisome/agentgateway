@@ -4,7 +4,8 @@
 //   - Maintain a live inventory of agent-runners: registration, heartbeat
 //     leases, draining and offline transitions.
 //   - Offer operator management: pause/resume an agent (out of rotation while
-//     the runner keeps heartbeating) and deregister.
+//     the runner keeps heartbeating), deregister, and register static agents
+//     (external A2A services without a runner; lease-exempt, card-probed).
 //   - Render one agentgateway `traffic.route` resource per reachable agent and
 //     keep gateways in sync through the config-resource REST API
 //     (PUT/DELETE /api/config/resources/traffic.route[/{id}). The gateway
@@ -94,6 +95,7 @@ func main() {
 	gw := NewGatewayPusher(cfg, st, logf)
 	go st.RunSweeper()
 	go gw.RunReconciler()
+	go st.RunProber(cfg.ReconcileEvery)
 
 	logf.Printf("listening on %s | lease=%s grace=%s sweep=%s | routePrefix=%s",
 		cfg.Addr, cfg.LeaseTTL, cfg.GracePeriod, cfg.SweepEvery, cfg.RoutePrefix)
@@ -118,6 +120,8 @@ func (s *Server) mux() http.Handler {
 	m.HandleFunc("POST /v1/agents", s.requireAuth(s.handleRegister))
 	m.HandleFunc("PUT /v1/agents/{id}/heartbeat", s.requireAuth(s.handleHeartbeat))
 	m.HandleFunc("DELETE /v1/agents/{id}", s.requireAuth(s.handleDeregister))
+	// Operator-registered static agents: external A2A services without a runner.
+	m.HandleFunc("POST /v1/static-agents", s.requireAuth(s.handleRegisterStatic))
 	// Operator management APIs (same bearer token): pause/resume take a live
 	// runner out of rotation and back without killing it.
 	m.HandleFunc("POST /v1/agents/{id}/pause", s.requireAuth(s.handlePause))
@@ -184,6 +188,22 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Printf("registered %s site=%s endpoint=%s capabilities=%v",
+		a.ID, a.Site, a.Endpoint, a.Capabilities)
+	writeJSON(w, http.StatusOK, s.view(a))
+}
+
+func (s *Server) handleRegisterStatic(w http.ResponseWriter, r *http.Request) {
+	var req StaticAgentRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	a, err := s.st.RegisterStatic(req)
+	if err != nil {
+		writeErr(w, notFoundStatus(err), err.Error())
+		return
+	}
+	s.log.Printf("static agent registered %s site=%s endpoint=%s capabilities=%v",
 		a.ID, a.Site, a.Endpoint, a.Capabilities)
 	writeJSON(w, http.StatusOK, s.view(a))
 }
