@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -40,6 +39,12 @@ type AdapterConfig struct {
 	// (stable dir per adapter, serialized task execution).
 	WorkspaceMode string `json:"workspaceMode"`
 
+	// PermissionPrompt enables Claude Code's --permission-prompt-tool bridge:
+	// tools that would ask for approval are routed to the fleet approval MCP
+	// server, which reports the request to agentfleet and waits for a decision.
+	PermissionPrompt    bool   `json:"permissionPrompt"`
+	PermissionMCPConfig string `json:"permissionMcpConfig"`
+
 	MockDelaySeconds int `json:"mockDelaySeconds"` // mock type: simulated runtime
 }
 
@@ -54,7 +59,11 @@ func orDef(v, def string) string {
 func (ac AdapterConfig) argv(prompt string) ([]string, error) {
 	switch ac.Type {
 	case "claude":
-		return append([]string{orDef(ac.Binary, "claude"), "-p", prompt, "--output-format", "json"}, ac.ExtraArgs...), nil
+		args := append([]string{orDef(ac.Binary, "claude"), "-p", prompt, "--output-format", "json"}, ac.ExtraArgs...)
+		if ac.PermissionPrompt && ac.PermissionMCPConfig != "" {
+			args = append(args, "--mcp-config", ac.PermissionMCPConfig, "--permission-prompt-tool", permissionPromptTool)
+		}
+		return args, nil
 	case "codex":
 		return append([]string{orDef(ac.Binary, "codex"), "exec", "--skip-git-repo-check", prompt}, ac.ExtraArgs...), nil
 	case "command":
@@ -494,10 +503,17 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	tm.log.Printf("task %s: start skill=%s", t.id, t.skill)
 
 	timeout := time.Duration(tm.cfg.TaskTimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = 30 * time.Minute
+	var taskCtx context.Context
+	var cancel context.CancelFunc
+	if ac.PermissionPrompt {
+		// 无人值守审批：等人工的时长不可预估，任务只由完成/取消/进程退出收口。
+		taskCtx, cancel = context.WithCancel(ctx)
+	} else {
+		if timeout <= 0 {
+			timeout = 30 * time.Minute
+		}
+		taskCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
-	taskCtx, cancel := context.WithTimeout(ctx, timeout)
 	t.setCancelFn(cancel)
 
 	var runErr error
@@ -545,7 +561,7 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	if ac.Type == "mock" {
 		runErr = tm.runMock(taskCtx, t, lf, &outBuf, ac.MockDelaySeconds)
 	} else {
-		runErr = tm.runProcess(taskCtx, ac, lf, &outBuf, &errBuf, dir, t.prompt)
+		runErr = tm.runProcess(taskCtx, ac, lf, &outBuf, &errBuf, dir, t)
 	}
 	lf.Close()
 
@@ -555,6 +571,10 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 			t.setCanceled("canceled by caller")
 			tm.emit(t, "canceled", nil)
 			tm.log.Printf("task %s: canceled (skill=%s)", t.id, t.skill)
+		} else if ac.PermissionPrompt {
+			t.setFailed("runner shutting down")
+			tm.emit(t, "failed", map[string]any{"error": "runner_shutdown"})
+			tm.log.Printf("task %s: runner shutting down (skill=%s)", t.id, t.skill)
 		} else {
 			t.setFailed(fmt.Sprintf("timed out after %s", timeout))
 			tm.emit(t, "failed", map[string]any{"error": "timed_out"})
@@ -603,51 +623,65 @@ func (tm *TaskManager) spawnEnv() []string {
 	return out
 }
 
-// processAttrs isolates the adapter. sandbox=true enters new mount/pid/ipc/uts
-// namespaces; network is intentionally shared so CLI agents can reach APIs.
-// Namespace creation needs CAP_SYS_ADMIN (root or --cap-add SYS_ADMIN).
-func processAttrs(sandbox bool) *syscall.SysProcAttr {
-	attrs := &syscall.SysProcAttr{Setpgid: true}
-	if sandbox {
-		attrs.Cloneflags = syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS
-		attrs.Pdeathsig = syscall.SIGKILL
+// setEnv replaces (or appends) one env key so per-task values win over the
+// launcher's environment without producing duplicate entries.
+func setEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	out := env[:0]
+	for _, item := range env {
+		if !strings.HasPrefix(item, prefix) {
+			out = append(out, item)
+		}
 	}
-	return attrs
+	return append(out, prefix+value)
 }
 
-// runProcess spawns the adapter CLI in its own process group; ctx cancellation
-// SIGKILLs the whole group. Output is tee'd to the per-task log file and an
-// in-memory buffer used for the task artifact.
-func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.File, outBuf, errBuf *strings.Builder, dir, prompt string) error {
-	argv, err := ac.argv(prompt)
+// runProcess spawns the adapter CLI in its own process tree; ctx cancellation
+// terminates the whole tree (process group on Unix, Job Object on Windows).
+// Output is tee'd to the per-task log file and an in-memory buffer used for the
+// task artifact.
+func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.File, outBuf, errBuf *strings.Builder, dir string, t *Task) error {
+	argv, err := ac.argv(t.prompt)
 	if err != nil {
 		return err
 	}
+	argv = adaptArgv(argv)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = tm.spawnEnv()
+	env := tm.spawnEnv()
+	// The approval MCP subprocess inherits these from the claude process.
+	env = setEnv(env, "FLEET_TASK_ID", t.id)
+	env = setEnv(env, "FLEET_RUNNER_ID", tm.cfg.ID)
+	if ac.PermissionPrompt {
+		// 审批默认不设过期；给 Claude Code 的 MCP 工具调用一个极大上限，
+		// 避免审批等待先被 MCP 客户端超时打断。
+		env = setEnv(env, "MCP_TOOL_TIMEOUT", "2147483647")
+	}
+	cmd.Env = env
 	cmd.Stdout = io.MultiWriter(lf, outBuf)
 	cmd.Stderr = io.MultiWriter(lf, errBuf)
-	cmd.SysProcAttr = processAttrs(tm.cfg.Sandbox)
+	prepareCommand(cmd, tm.cfg.Sandbox)
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", argv[0], err)
 	}
+	handle := newProcessHandle(cmd)
 	reaped := make(chan struct{})
 	go func() {
 		select {
 		case <-ctx.Done():
 			select {
 			case <-reaped:
-				// already reaped; the pgid may have been reused, do not kill
+				// already reaped; the handle may have been reused, do not kill
 			default:
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				handle.terminate()
 			}
 		case <-reaped:
 		}
 	}()
 	waitErr := cmd.Wait()
 	close(reaped)
+	handle.release()
 	if waitErr != nil {
 		return fmt.Errorf("%w (stderr: %s)", waitErr, truncate(errBuf.String(), 300))
 	}

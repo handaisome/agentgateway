@@ -59,3 +59,4 @@ examples/a2a-fleet/smoke-work/
 # go build 默认输出的同名二进制（模块名命名）
 registry/agentgateway-registry
 runner/agentgateway-runner
+runner/dist/

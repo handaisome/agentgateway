@@ -60,6 +60,10 @@ func buildAdapters(cfg *Config, profile, binding map[string]any) ([]AdapterConfi
 	if err != nil {
 		return nil, fmt.Errorf("profile.args: %w", err)
 	}
+	permissionPrompt := boolValue(profile["permissionPrompt"])
+	if permissionPrompt && kind != "claude" {
+		return nil, fmt.Errorf("profile.permissionPrompt is only supported for runtimeKind=claude")
+	}
 
 	name := strings.Trim(adapterNameRe.ReplaceAllString(strings.ToLower(stringOf(profile["name"])), "-"), "-")
 	if name == "" {
@@ -72,11 +76,13 @@ func buildAdapters(cfg *Config, profile, binding map[string]any) ([]AdapterConfi
 	}
 
 	adapter := AdapterConfig{
-		Name:          name,
-		Type:          kind,
-		Description:   stringOf(profile["name"]),
-		ExtraArgs:     args,
-		WorkspaceMode: mode,
+		Name:                name,
+		Type:                kind,
+		Description:         stringOf(profile["name"]),
+		ExtraArgs:           args,
+		WorkspaceMode:       mode,
+		PermissionPrompt:    permissionPrompt,
+		PermissionMCPConfig: permissionMCPConfigPath(cfg),
 	}
 	if binding != nil {
 		adapter.Binary = stringOf(binding["binary"])
@@ -178,6 +184,20 @@ func stringList(value any, key string) []string {
 	}
 	out, _ := stringSlice(m[key])
 	return out
+}
+
+func boolValue(value any) bool {
+	b, _ := value.(bool)
+	return b
+}
+
+// permissionMCPConfigPath is the static MCP config generated next to the
+// runner token; the claude adapter references it with --mcp-config.
+func permissionMCPConfigPath(cfg *Config) string {
+	if cfg.Control.TokenFile == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(cfg.Control.TokenFile), "mcp-fleet-approval.json")
 }
 
 func stringSlice(value any) ([]string, error) {

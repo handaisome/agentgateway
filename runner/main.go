@@ -19,9 +19,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -56,6 +56,9 @@ type Config struct {
 	// shared so CLI agents can reach model APIs). Requires CAP_SYS_ADMIN;
 	// default false. See runner/README.md.
 	Sandbox bool `json:"sandbox"`
+	// ConfigPath is the absolute path of the loaded config (not persisted);
+	// the approval MCP subprocess reads the same file for control/TLS settings.
+	ConfigPath string `json:"-"`
 }
 
 type RegistryConfig struct {
@@ -118,6 +121,9 @@ func loadConfig(path string) (*Config, error) {
 	if cfg.EnvStripPrefixes == nil {
 		cfg.EnvStripPrefixes = []string{"ANTHROPIC_"}
 	}
+	if err := validateSandbox(cfg.Sandbox); err != nil {
+		return nil, err
+	}
 
 	// Environment overrides (containers / systemd units).
 	if v := os.Getenv("RUNNER_ID"); v != "" {
@@ -179,20 +185,38 @@ func loadConfig(path string) (*Config, error) {
 				return nil, err
 			}
 		}
+		if ac.PermissionPrompt {
+			if ac.Type != "claude" {
+				return nil, fmt.Errorf("adapter %q: permissionPrompt is only supported for type=claude", ac.Name)
+			}
+			ac.PermissionMCPConfig = permissionMCPConfigPath(&cfg)
+		}
 	}
 	return &cfg, nil
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "permission-mcp" {
+		runPermissionMCP(os.Args[2:])
+		return
+	}
 	cfgPath := flag.String("config", "runner-config.json", "path to the JSON config file")
 	flag.Parse()
 	cfg, err := loadConfig(*cfgPath)
 	if err != nil {
 		log.Fatalf("[runner] config error: %v", err)
 	}
+	if abs, err := filepath.Abs(*cfgPath); err == nil {
+		cfg.ConfigPath = abs
+	} else {
+		cfg.ConfigPath = *cfgPath
+	}
 	logf := log.New(os.Stdout, "[runner] ", log.LstdFlags)
+	if err := ensurePermissionMCPConfig(cfg); err != nil {
+		logf.Printf("approval MCP config not written: %v", err)
+	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
 	defer stop()
 
 	tm := NewTaskManager(cfg, logf)
