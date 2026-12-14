@@ -181,7 +181,7 @@ func loadConfig(path string) (*Config, error) {
 		if ac.Type != "mock" {
 			// Validate the argv template early (catches a missing .command,
 			// unknown types) without running anything.
-			if _, err := ac.argv("probe"); err != nil {
+			if _, err := ac.argv("probe", ""); err != nil {
 				return nil, err
 			}
 		}

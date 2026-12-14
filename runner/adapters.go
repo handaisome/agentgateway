@@ -28,7 +28,8 @@ func desiredPath(cfg *Config) string {
 
 // buildAdapters validates a control-plane profile/binding pair and turns it
 // into runner adapters. Only structured fields are honored; the profile's
-// model/args are never overridden by a task.
+// model provides the default — a per-task override arrives separately as
+// metadata.modelRef and is resolved at execution start (see model.go).
 func buildAdapters(cfg *Config, profile, binding map[string]any) ([]AdapterConfig, error) {
 	if len(profile) == 0 {
 		return nil, fmt.Errorf("profile is empty")
@@ -79,6 +80,7 @@ func buildAdapters(cfg *Config, profile, binding map[string]any) ([]AdapterConfi
 		Name:                name,
 		Type:                kind,
 		Description:         stringOf(profile["name"]),
+		Model:               model,
 		ExtraArgs:           args,
 		WorkspaceMode:       mode,
 		PermissionPrompt:    permissionPrompt,
@@ -99,7 +101,7 @@ func buildAdapters(cfg *Config, profile, binding map[string]any) ([]AdapterConfi
 	}
 
 	if kind != "mock" {
-		if _, err := adapter.argv("probe"); err != nil {
+		if _, err := adapter.argv("probe", ""); err != nil {
 			return nil, err
 		}
 		binary := adapter.Binary

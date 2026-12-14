@@ -76,6 +76,30 @@ claude|codex|command|mock；model 必须在 `limits.allowedModels`；binary 必�
 （覆盖全局 taskWorkDir）、`description`/`tags`（进 agent card 的 skills）。
 **新增一种 agent 支持 = 加一段配置，不改代码。**
 
+## 任务级模型指定（modelRef）
+
+派发方在 `message.metadata.modelRef` 指定本次任务使用的模型
+（`provider:model_id` 或裸 `model_id`，真源 = 平台 asset 模型资产）。runner 行为：
+
+1. 任务开始时凭 runner 令牌 `GET /inf/fleet/runner/tasks/{taskId}/model-runtime`
+   拉取运行时 `{provider, protocol, model, apiBase, apiKey}`（agentfleet 代理
+   asset 解析，内存短 TTL 缓存；密钥不进 A2A 消息体）。拉取失败 → 任务 failed。
+2. 协议闸门：claude 适配器只接受 `anthropic` 协议端点；codex 只接受 `openai`
+   wire；不兼容组合直接 failed（openai 兼容端点需经转换网关注册为资产）。
+3. **非侵入注入**（per-task 进程级，不写 `~/.claude`、`~/.codex`、desired.json）：
+   - claude：env `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` + argv `--model`
+   - codex：任务目录生成 0600 临时 `CODEX_HOME`（config.toml 用 `env_key` 间接
+     引用密钥，文件本身不含密钥）+ env `CODEX_HOME` / `FLEET_PROVIDER_API_KEY`
+     + argv `-m`
+   - command：env `FLEET_MODEL_PROVIDER/PROTOCOL/ID/API_BASE/API_KEY` +
+     `argsTemplate` 支持 `{{.model}}` 占位符
+4. 默认值链：任务 modelRef > profile.model（revision 快照，非空时同样下发
+   `--model`/`-m`）> CLI 自身默认。不带 modelRef 的任务零额外开销。
+
+密钥只存在于子进程 env / 600 权限临时文件，随任务目录生命周期销毁；
+runner 日志与 `desired.json` 永不出现 apiKey。设计详见
+`fio/docs/agent-fleet-model-dispatch.md`。
+
 ## A2A 接口
 
 - `GET <任意路径>/.well-known/agent-card.json`（兼容旧版 `agent.json`）→ agent card

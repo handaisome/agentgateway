@@ -164,7 +164,9 @@ func (s *A2AServer) dispatch(method string, params map[string]any) (any, *rpcErr
 // messageSend creates an async task and returns it immediately in "submitted"
 // state; callers poll tasks/get (A2A async task pattern). The target skill is
 // taken from params.metadata.skill or message.metadata.skill; empty/"auto"
-// resolves to the first configured adapter.
+// resolves to the first configured adapter. An optional per-task model
+// override rides along as metadata.modelRef ("provider:model_id" or bare
+// model_id) and is resolved against the control plane at execution start.
 func (s *A2AServer) messageSend(params map[string]any) (any, *rpcError) {
 	msg, ok := params["message"].(map[string]any)
 	if !ok {
@@ -178,6 +180,10 @@ func (s *A2AServer) messageSend(params map[string]any) (any, *rpcError) {
 	if skill == "" {
 		skill = skillFrom(msg["metadata"])
 	}
+	modelRef := modelRefFrom(params["metadata"])
+	if modelRef == "" {
+		modelRef = modelRefFrom(msg["metadata"])
+	}
 	contextID := stringOf(msg["contextId"])
 	if contextID == "" {
 		contextID = "ctx-" + randHex(8)
@@ -186,12 +192,12 @@ func (s *A2AServer) messageSend(params map[string]any) (any, *rpcError) {
 	if taskID == "" {
 		taskID = "task-" + randHex(12)
 	}
-	t, err := s.tm.CreateTask(taskID, contextID, skill, prompt)
+	t, err := s.tm.CreateTask(taskID, contextID, skill, prompt, modelRef)
 	if err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 	}
-	s.log.Printf("task accepted: %s skill=%s context=%s prompt=%d bytes",
-		t.id, t.skill, t.contextID, len(prompt))
+	s.log.Printf("task accepted: %s skill=%s context=%s prompt=%d bytes modelRef=%s",
+		t.id, t.skill, t.contextID, len(prompt), t.modelRef)
 	return t.wire(), nil
 }
 

@@ -382,6 +382,27 @@ func runControl(ctx context.Context, cfg *Config, tm *TaskManager, logf *log.Log
 	tm.SetEventSink(outbox.Append)
 	go outbox.Run(ctx, client, getToken, logf)
 
+	// Per-task model override: tasks carrying metadata.modelRef pull their
+	// provider runtime spec here. The response (incl. apiKey) stays in
+	// process memory — never logged, never written to desired.json.
+	tm.SetModelRuntimeFn(func(ctx context.Context, taskID string) (*ModelRuntime, error) {
+		fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		data, err := client.call(fetchCtx, getToken(), http.MethodGet,
+			"/inf/fleet/runner/tasks/"+taskID+"/model-runtime", nil)
+		if err != nil {
+			return nil, err
+		}
+		var rt ModelRuntime
+		if err := json.Unmarshal(data, &rt); err != nil {
+			return nil, fmt.Errorf("parse model-runtime: %w", err)
+		}
+		if rt.Model == "" && rt.APIBase == "" {
+			return nil, fmt.Errorf("empty model-runtime response")
+		}
+		return &rt, nil
+	})
+
 	// Replay last-known-good before the first poll so a control-plane outage
 	// does not leave the runner without adapters.
 	if desired, err := loadDesired(cfg); err == nil && len(desired.Adapters) > 0 && len(tm.AdapterList()) == 0 {

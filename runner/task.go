@@ -30,6 +30,11 @@ type AdapterConfig struct {
 
 	Binary string `json:"binary"` // overrides default binary name
 
+	// Model is the profile-level default model (fleet_profiles.model). A task
+	// modelRef runtime overrides it. Empty = CLI's own default. Never passed
+	// per-task by callers; the control plane owns this value.
+	Model string `json:"model"`
+
 	Command      string   `json:"command"`      // command type: program to run
 	ArgsTemplate []string `json:"argsTemplate"` // command type: argv, {{.task}} placeholders
 	ExtraArgs    []string `json:"extraArgs"`    // appended to argv for every type
@@ -55,17 +60,32 @@ func orDef(v, def string) string {
 	return def
 }
 
-// argv builds the command line for this adapter given a task prompt.
-func (ac AdapterConfig) argv(prompt string) ([]string, error) {
+// argv builds the command line for this adapter given a task prompt and the
+// effective model. An empty model falls back to the profile-level ac.Model
+// ("" after that = CLI default). The model flag is appended before ExtraArgs
+// so an explicit --model/-m in the profile args still wins (last-flag-wins
+// for both CLIs).
+func (ac AdapterConfig) argv(prompt, model string) ([]string, error) {
+	if model == "" {
+		model = ac.Model
+	}
 	switch ac.Type {
 	case "claude":
-		args := append([]string{orDef(ac.Binary, "claude"), "-p", prompt, "--output-format", "json"}, ac.ExtraArgs...)
+		args := []string{orDef(ac.Binary, "claude"), "-p", prompt, "--output-format", "json"}
+		if model != "" {
+			args = append(args, "--model", model)
+		}
+		args = append(args, ac.ExtraArgs...)
 		if ac.PermissionPrompt && ac.PermissionMCPConfig != "" {
 			args = append(args, "--mcp-config", ac.PermissionMCPConfig, "--permission-prompt-tool", permissionPromptTool)
 		}
 		return args, nil
 	case "codex":
-		return append([]string{orDef(ac.Binary, "codex"), "exec", "--skip-git-repo-check", prompt}, ac.ExtraArgs...), nil
+		base := []string{orDef(ac.Binary, "codex"), "exec", "--skip-git-repo-check"}
+		if model != "" {
+			base = append(base, "-m", model)
+		}
+		return append(append(base, prompt), ac.ExtraArgs...), nil
 	case "command":
 		if ac.Command == "" {
 			return nil, fmt.Errorf("adapter %q: type %q requires .command", ac.Name, ac.Type)
@@ -73,7 +93,9 @@ func (ac AdapterConfig) argv(prompt string) ([]string, error) {
 		args := make([]string, 0, len(ac.ArgsTemplate)+len(ac.ExtraArgs)+1)
 		args = append(args, ac.Command)
 		for _, tmpl := range ac.ArgsTemplate {
-			args = append(args, strings.ReplaceAll(tmpl, "{{.task}}", prompt))
+			tmpl = strings.ReplaceAll(tmpl, "{{.task}}", prompt)
+			tmpl = strings.ReplaceAll(tmpl, "{{.model}}", model)
+			args = append(args, tmpl)
 		}
 		args = append(args, ac.ExtraArgs...)
 		return args, nil
@@ -115,6 +137,10 @@ type Task struct {
 	contextID string
 	skill     string
 	prompt    string
+	// modelRef is the caller-specified model reference (metadata.modelRef,
+	// "provider:model_id" or bare model_id). Resolved to a ModelRuntime at
+	// execution start; empty = profile default chain.
+	modelRef string
 
 	status        TaskState
 	statusMessage string
@@ -252,6 +278,10 @@ type TaskManager struct {
 
 	eventFn func(taskID string, seq int64, event string, payload map[string]any)
 
+	// modelFn resolves per-task model/provider runtimes from the control
+	// plane; nil in legacy registry mode (tasks with modelRef then fail).
+	modelFn ModelRuntimeFn
+
 	mu    sync.Mutex
 	tasks map[string]*Task
 
@@ -355,6 +385,12 @@ func (tm *TaskManager) SetEventSink(fn func(taskID string, seq int64, event stri
 	tm.eventFn = fn
 }
 
+// SetModelRuntimeFn installs the per-task model runtime resolver (control
+// plane pull). Tasks dispatched with metadata.modelRef fail fast when unset.
+func (tm *TaskManager) SetModelRuntimeFn(fn ModelRuntimeFn) {
+	tm.modelFn = fn
+}
+
 func (tm *TaskManager) emit(t *Task, event string, payload map[string]any) {
 	if tm.eventFn == nil {
 		return
@@ -422,8 +458,9 @@ func (tm *TaskManager) skillNames() string {
 }
 
 // CreateTask queues a new task. An empty or "auto" skill resolves to the
-// first configured adapter.
-func (tm *TaskManager) CreateTask(id, contextID, skill, prompt string) (*Task, error) {
+// first configured adapter. modelRef is an optional per-task model override
+// ("provider:model_id" or bare model_id), resolved at execution start.
+func (tm *TaskManager) CreateTask(id, contextID, skill, prompt, modelRef string) (*Task, error) {
 	if existing, ok := tm.GetTask(id); ok {
 		return existing, nil // 同一 fleetTaskId 重放：端到端幂等
 	}
@@ -440,7 +477,7 @@ func (tm *TaskManager) CreateTask(id, contextID, skill, prompt string) (*Task, e
 	if strings.TrimSpace(prompt) == "" {
 		return nil, fmt.Errorf("task prompt is empty")
 	}
-	t := &Task{id: id, contextID: contextID, skill: skill, prompt: prompt, status: StateSubmitted, createdAt: time.Now()}
+	t := &Task{id: id, contextID: contextID, skill: skill, prompt: prompt, modelRef: strings.TrimSpace(modelRef), status: StateSubmitted, createdAt: time.Now()}
 	tm.mu.Lock()
 	tm.tasks[id] = t
 	tm.mu.Unlock()
@@ -498,6 +535,31 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 		tm.emit(t, "failed", map[string]any{"error": "skill_removed"})
 		return
 	}
+
+	// Per-task model override: pull the runtime spec from the control plane
+	// and gate protocol compatibility before touching the CLI.
+	var modelRT *ModelRuntime
+	if t.modelRef != "" {
+		if tm.modelFn == nil {
+			t.setFailed(fmt.Sprintf("task carries modelRef %q but this runner has no control plane to resolve it (legacy registry mode)", t.modelRef))
+			tm.emit(t, "failed", map[string]any{"error": "model_ref_unresolvable"})
+			return
+		}
+		rt, err := tm.modelFn(ctx, t.id)
+		if err != nil {
+			t.setFailed(fmt.Sprintf("model runtime for %q: %v", t.modelRef, err))
+			tm.emit(t, "failed", map[string]any{"error": "model_runtime_fetch_failed"})
+			return
+		}
+		if err := checkProtocolCompat(ac.Type, rt); err != nil {
+			t.setFailed(err.Error())
+			tm.emit(t, "failed", map[string]any{"error": "model_protocol_incompatible"})
+			return
+		}
+		modelRT = rt
+		tm.log.Printf("task %s: model override modelRef=%s model=%s protocol=%s", t.id, t.modelRef, rt.Model, rt.protocolOrInfer())
+	}
+
 	t.setWorking()
 	tm.emit(t, "working", nil)
 	tm.log.Printf("task %s: start skill=%s", t.id, t.skill)
@@ -561,7 +623,7 @@ func (tm *TaskManager) execute(ctx context.Context, t *Task) {
 	if ac.Type == "mock" {
 		runErr = tm.runMock(taskCtx, t, lf, &outBuf, ac.MockDelaySeconds)
 	} else {
-		runErr = tm.runProcess(taskCtx, ac, lf, &outBuf, &errBuf, dir, t)
+		runErr = tm.runProcess(taskCtx, ac, lf, &outBuf, &errBuf, dir, t, modelRT)
 	}
 	lf.Close()
 
@@ -640,8 +702,9 @@ func setEnv(env []string, key, value string) []string {
 // terminates the whole tree (process group on Unix, Job Object on Windows).
 // Output is tee'd to the per-task log file and an in-memory buffer used for the
 // task artifact.
-func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.File, outBuf, errBuf *strings.Builder, dir string, t *Task) error {
-	argv, err := ac.argv(t.prompt)
+func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.File, outBuf, errBuf *strings.Builder, dir string, t *Task, modelRT *ModelRuntime) error {
+	model := effectiveModel(ac, modelRT)
+	argv, err := ac.argv(t.prompt, model)
 	if err != nil {
 		return err
 	}
@@ -656,6 +719,42 @@ func (tm *TaskManager) runProcess(ctx context.Context, ac AdapterConfig, lf *os.
 		// 审批默认不设过期；给 Claude Code 的 MCP 工具调用一个极大上限，
 		// 避免审批等待先被 MCP 客户端超时打断。
 		env = setEnv(env, "MCP_TOOL_TIMEOUT", "2147483647")
+	}
+	// Task-scoped model provider injection. Runs after spawnEnv()'s
+	// ANTHROPIC_* strip, so control-plane-supplied values win over anything
+	// the launcher inherited. Process-level only: no global config is touched.
+	if modelRT != nil {
+		switch ac.Type {
+		case "claude":
+			// Anthropic-protocol gateway: base URL + bearer token via env.
+			if modelRT.APIBase != "" {
+				env = setEnv(env, "ANTHROPIC_BASE_URL", modelRT.APIBase)
+			}
+			if modelRT.APIKey != "" {
+				env = setEnv(env, "ANTHROPIC_AUTH_TOKEN", modelRT.APIKey)
+			}
+		case "codex":
+			// Per-task CODEX_HOME (0700/0600) isolates ~/.codex; the config
+			// references the key via env_key, so the file holds no secret.
+			home, err := writeCodexHome(dir, modelRT, model)
+			if err != nil {
+				return err
+			}
+			env = setEnv(env, "CODEX_HOME", home)
+			if modelRT.APIKey != "" {
+				env = setEnv(env, "FLEET_PROVIDER_API_KEY", modelRT.APIKey)
+			}
+		case "command":
+			env = setEnv(env, "FLEET_MODEL_PROVIDER", modelRT.Provider)
+			env = setEnv(env, "FLEET_MODEL_PROTOCOL", modelRT.protocolOrInfer())
+			env = setEnv(env, "FLEET_MODEL_ID", model)
+			if modelRT.APIBase != "" {
+				env = setEnv(env, "FLEET_MODEL_API_BASE", modelRT.APIBase)
+			}
+			if modelRT.APIKey != "" {
+				env = setEnv(env, "FLEET_MODEL_API_KEY", modelRT.APIKey)
+			}
+		}
 	}
 	cmd.Env = env
 	cmd.Stdout = io.MultiWriter(lf, outBuf)
